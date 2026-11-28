@@ -1199,6 +1199,9 @@
         "message": "© {year} NetBird. All Rights Reserved.",
         "description": "Copyright line. {year} is the current year; keep it. 'NetBird' — brand."
     },
+    "settings.about.links.source": {
+        "message": "Source code (LegionGames fork v0.79.0-awg.9)"
+    },
     "settings.about.links.imprint": {
         "message": "Imprint",
         "description": "Footer link: Imprint (legal notice / Impressum)."

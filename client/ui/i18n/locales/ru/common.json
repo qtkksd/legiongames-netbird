@@ -901,6 +901,9 @@
     "settings.about.copyright": {
         "message": "© {year} NetBird. Все права защищены."
     },
+    "settings.about.links.source": {
+        "message": "Исходный код (форк LegionGames v0.79.0-awg.9)"
+    },
     "settings.about.links.imprint": {
         "message": "Правовая информация"
     },
