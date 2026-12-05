@@ -160,8 +160,8 @@ components:
           example: strict
         upload_url:
           type: string
-          description: Service URL the client requests an upload URL from before uploading the bundle. Empty selects the default upload server.
-          example: https://upload.debug.netbird.io
+          description: Service URL the client requests an upload URL from before uploading the bundle. Empty disables upload in LegionGames builds.
+          example: ""
       required:
         - bundle_for
         - bundle_for_time

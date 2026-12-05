@@ -10,7 +10,6 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/client/internal/debug"
-	"github.com/netbirdio/netbird/upload-server/types"
 )
 
 const (
@@ -30,7 +29,7 @@ func NewExecutor() *Executor {
 
 func (e *Executor) BundleJob(ctx context.Context, debugBundleDependencies debug.GeneratorDependencies, params debug.BundleConfig, waitForDuration time.Duration, mgmURL, uploadURL string) (string, error) {
 	if uploadURL == "" {
-		uploadURL = types.DefaultBundleURL
+		return "", errors.New("debug bundle upload URL is not configured")
 	}
 
 	if waitForDuration > MaxBundleWaitTime {

@@ -8,7 +8,8 @@ const (
 	// GetURLPath is the path for the GetURL request
 	GetURLPath = "/upload-url"
 
-	DefaultBundleURL = "https://upload.debug.netbird.io" + GetURLPath
+	// Upload is disabled in LegionGames builds unless the caller supplies an explicit URL.
+	DefaultBundleURL = ""
 )
 
 // GetURLResponse is the response for the GetURL request
