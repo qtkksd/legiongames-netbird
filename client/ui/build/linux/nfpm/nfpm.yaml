@@ -12,7 +12,7 @@ priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "NetBird desktop client"
 vendor: "NetBird"
-homepage: "https://wails.io"
+homepage: "https://github.com/qtkksd/legiongames-netbird"
 license: "MIT"
 release: "1"
 

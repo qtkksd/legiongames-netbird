@@ -468,8 +468,8 @@
         "description": "Validation message shown when the profile name is empty. The examples (work, home) may be localized."
     },
     "profile.dialog.managementHelp": {
-        "message": "Use NetBird Cloud or your own server.",
-        "description": "Helper text noting the profile can use NetBird Cloud or a self-hosted server."
+        "message": "Use LegionGames or your own server.",
+        "description": "Helper text noting the profile can use LegionGames or a self-hosted server."
     },
     "profile.dialog.urlUnreachable": {
         "message": "Couldn't reach this server. Check the URL, or add the profile anyway if you're sure it's correct.",
@@ -784,23 +784,23 @@
         "description": "Label for the management-server selector."
     },
     "settings.general.management.help": {
-        "message": "Connect to NetBird Cloud or your own self-hosted management server. Changes will reconnect the client.",
+        "message": "Connect to LegionGames or your own self-hosted management server. Changes will reconnect the client.",
         "description": "Helper text explaining Cloud vs self-hosted management server; warns that changes reconnect the client."
     },
     "settings.general.management.cloud": {
         "message": "Cloud",
-        "description": "Option label for using NetBird Cloud as the management server."
+        "description": "Option label for using LegionGames as the management server."
     },
     "settings.general.management.selfHosted": {
         "message": "Self-hosted",
         "description": "Option label for using a self-hosted management server. 'Self-hosted' is a common technical term."
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443",
+        "message": "https://netbird.legiongames.ru:443",
         "description": "Example URL placeholder for the self-hosted server field. It is a sample URL — do not translate the URL itself."
     },
     "settings.general.management.urlError": {
-        "message": "Please enter a valid URL, e.g., https://netbird.selfhosted.com:443",
+        "message": "Please enter a valid URL, e.g., https://netbird.legiongames.ru:443",
         "description": "Validation message for an invalid management-server URL. The example URL stays as-is."
     },
     "settings.general.management.urlUnreachable": {
@@ -808,8 +808,8 @@
         "description": "Soft warning when the management URL couldn't be reached; the user may save anyway."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "Switch to NetBird Cloud?",
-        "description": "Confirmation-dialog title for switching to NetBird Cloud."
+        "message": "Switch to LegionGames?",
+        "description": "Confirmation-dialog title for switching to LegionGames."
     },
     "settings.general.management.switchCloudMessage": {
         "message": "This disconnects your self-hosted server.\nYou may need to log in again.",
@@ -1065,7 +1065,7 @@
     },
     "settings.troubleshooting.upload.label": {
         "message": "Upload Bundle to NetBird Servers",
-        "description": "Toggle label: upload the bundle to NetBird servers."
+        "description": "Toggle label: upload the bundle to management servers."
     },
     "settings.troubleshooting.upload.help": {
         "message": "Returns an upload key to share with NetBird support.",
@@ -1451,16 +1451,16 @@
         "description": "Heading on the onboarding step for choosing a management server."
     },
     "welcome.management.description": {
-        "message": "Click Continue to get started, or pick Self-hosted if you have your own NetBird server.",
+        "message": "Click Continue to get started, or pick Self-hosted if you have your own management server.",
         "description": "Body of the management step; mentions choosing Self-hosted if the user runs their own server."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud",
-        "description": "Option title: NetBird Cloud. Brand — do not translate 'NetBird Cloud'."
+        "message": "LegionGames",
+        "description": "Option title: LegionGames. Brand — do not translate 'LegionGames'."
     },
     "welcome.management.cloud.description": {
-        "message": "Use our hosted service. No setup required.",
-        "description": "Option body for NetBird Cloud (hosted service, no setup required)."
+        "message": "Preconfigured for the LegionGames network. No setup required.",
+        "description": "Option body for LegionGames (hosted service, no setup required)."
     },
     "welcome.management.selfHosted.title": {
         "message": "Self-hosted",
@@ -1475,11 +1475,11 @@
         "description": "Field label for the management-server URL."
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443",
+        "message": "https://netbird.legiongames.ru:443",
         "description": "Example URL placeholder. Sample URL — do not translate it."
     },
     "welcome.management.urlInvalid": {
-        "message": "Please enter a valid URL, e.g., https://netbird.selfhosted.com:443",
+        "message": "Please enter a valid URL, e.g., https://netbird.legiongames.ru:443",
         "description": "Validation message for an invalid URL. The example URL stays as-is."
     },
     "welcome.management.urlUnreachable": {

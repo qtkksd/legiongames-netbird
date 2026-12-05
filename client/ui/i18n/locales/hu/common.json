@@ -351,7 +351,7 @@
         "message": "Adjon meg egy profilnevet, pl. Munka, Otthon"
     },
     "profile.dialog.managementHelp": {
-        "message": "NetBird Cloud vagy saját kiszolgáló."
+        "message": "LegionGames vagy saját kiszolgáló."
     },
     "profile.dialog.urlUnreachable": {
         "message": "A szerver nem érhető el. Ellenőrizze az URL-t, vagy adja hozzá a profilt, ha biztos benne, hogy helyes."
@@ -590,7 +590,7 @@
         "message": "Felügyeleti szerver"
     },
     "settings.general.management.help": {
-        "message": "Csatlakozás a NetBird Cloudhoz vagy saját üzemeltetésű felügyeleti szerverhez. A módosítások újracsatlakozást váltanak ki."
+        "message": "Csatlakozás a LegionGameshoz vagy saját üzemeltetésű felügyeleti szerverhez. A módosítások újracsatlakozást váltanak ki."
     },
     "settings.general.management.cloud": {
         "message": "Felhő"
@@ -599,16 +599,16 @@
         "message": "Saját üzemeltetésű"
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbird.legiongames.ru:443"
     },
     "settings.general.management.urlError": {
-        "message": "Adjon meg egy érvényes URL-t, pl. https://netbird.selfhosted.com:443"
+        "message": "Adjon meg egy érvényes URL-t, pl. https://netbird.legiongames.ru:443"
     },
     "settings.general.management.urlUnreachable": {
         "message": "A szerver nem érhető el. Ellenőrizze az URL-t, vagy mentse el, ha biztos benne, hogy helyes."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "Átváltás a NetBird Cloudra?"
+        "message": "Átváltás a LegionGamesra?"
     },
     "settings.general.management.switchCloudMessage": {
         "message": "Ez leválasztja a saját üzemeltetésű kiszolgálót.\nLehet, hogy újra be kell jelentkeznie."
@@ -1091,7 +1091,7 @@
         "message": "Kattintson a Folytatás gombra a kezdéshez, vagy válassza a „Saját üzemeltetésű” lehetőséget, ha saját NetBird-szervere van."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud"
+        "message": "LegionGames"
     },
     "welcome.management.cloud.description": {
         "message": "Használja az általunk üzemeltetett szolgáltatást. Nincs szükség beállításra."
@@ -1106,10 +1106,10 @@
         "message": "Felügyeleti szerver URL"
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbird.legiongames.ru:443"
     },
     "welcome.management.urlInvalid": {
-        "message": "Adjon meg egy érvényes URL-t, pl. https://netbird.selfhosted.com:443"
+        "message": "Adjon meg egy érvényes URL-t, pl. https://netbird.legiongames.ru:443"
     },
     "welcome.management.urlUnreachable": {
         "message": "A szerver nem érhető el. Ellenőrizze az URL-t vagy a hálózatot, majd folytassa, ha biztos benne, hogy helyes."

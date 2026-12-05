@@ -3,11 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useSettings } from "@/contexts/SettingsContext.tsx";
 import { useConfirm } from "@/contexts/DialogContext.tsx";
 
-export const CLOUD_MANAGEMENT_URL = "https://api.netbird.io:443";
-const CLOUD_MANAGEMENT_URLS = new Set([
-    CLOUD_MANAGEMENT_URL,
-    "https://api.wiretrustee.com:443", // legacy cloud endpoint
-]);
+export const CLOUD_MANAGEMENT_URL = "https://netbird.legiongames.ru:443";
+const CLOUD_MANAGEMENT_URLS = new Set([CLOUD_MANAGEMENT_URL]);
 
 export function isNetbirdCloud(url: string): boolean {
     if (!url || url.trim() === "") return true;

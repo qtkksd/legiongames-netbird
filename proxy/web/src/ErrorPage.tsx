@@ -50,7 +50,7 @@ export function ErrorPage({ code, title, message, proxy = true, destination = tr
         </Button>
         <Button
           variant="secondary"
-          onClick={() => globalThis.open("https://docs.netbird.io", "_blank", "noopener,noreferrer")}
+          onClick={() => globalThis.open("https://github.com/qtkksd/legiongames-netbird#readme", "_blank", "noopener,noreferrer")}
         >
           <BookText size={16} />
           Documentation

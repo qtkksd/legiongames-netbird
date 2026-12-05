@@ -351,7 +351,7 @@
         "message": "Veuillez saisir un nom de profil, ex. travail, domicile"
     },
     "profile.dialog.managementHelp": {
-        "message": "Utilisez NetBird Cloud ou votre propre serveur."
+        "message": "Utilisez LegionGames ou votre propre serveur."
     },
     "profile.dialog.urlUnreachable": {
         "message": "Impossible de joindre ce serveur. Vérifiez l’URL, ou ajoutez le profil quand même si vous êtes sûr qu’elle est correcte."
@@ -590,7 +590,7 @@
         "message": "Serveur de gestion"
     },
     "settings.general.management.help": {
-        "message": "Connectez-vous à NetBird Cloud ou à votre propre serveur de gestion auto-hébergé. Les modifications reconnecteront le client."
+        "message": "Connectez-vous à LegionGames ou à votre propre serveur de gestion auto-hébergé. Les modifications reconnecteront le client."
     },
     "settings.general.management.cloud": {
         "message": "Cloud"
@@ -599,16 +599,16 @@
         "message": "Auto-hébergé"
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbird.legiongames.ru:443"
     },
     "settings.general.management.urlError": {
-        "message": "Veuillez saisir une URL valide, ex. https://netbird.selfhosted.com:443"
+        "message": "Veuillez saisir une URL valide, ex. https://netbird.legiongames.ru:443"
     },
     "settings.general.management.urlUnreachable": {
         "message": "Impossible de joindre ce serveur. Vérifiez l’URL, ou enregistrez quand même si vous êtes sûr qu’elle est correcte."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "Basculer vers NetBird Cloud ?"
+        "message": "Basculer vers LegionGames ?"
     },
     "settings.general.management.switchCloudMessage": {
         "message": "Cela déconnecte votre serveur auto-hébergé.\nVous devrez peut-être vous reconnecter."
@@ -1091,7 +1091,7 @@
         "message": "Cliquez sur Continuer pour commencer, ou choisissez Auto-hébergé si vous disposez de votre propre serveur NetBird."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud"
+        "message": "LegionGames"
     },
     "welcome.management.cloud.description": {
         "message": "Utilisez notre service hébergé. Aucune configuration requise."
@@ -1106,10 +1106,10 @@
         "message": "URL du serveur de gestion"
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbird.legiongames.ru:443"
     },
     "welcome.management.urlInvalid": {
-        "message": "Veuillez saisir une URL valide, ex. https://netbird.selfhosted.com:443"
+        "message": "Veuillez saisir une URL valide, ex. https://netbird.legiongames.ru:443"
     },
     "welcome.management.urlUnreachable": {
         "message": "Impossible de joindre ce serveur. Vérifiez l’URL ou votre réseau, puis continuez si vous êtes sûr qu’elle est correcte."

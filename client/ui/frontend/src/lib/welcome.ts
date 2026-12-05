@@ -10,9 +10,7 @@ export function welcome() {
     const message = `%c${ART}%c
 NetBird — The Only Secure Access Platform You'll Ever Need.
 
-WEBSITE:      https://netbird.io/
-WE'RE HIRING: https://netbird.io/careers
-OPEN SOURCE:  https://github.com/netbirdio/netbird
+OPEN SOURCE:  https://github.com/qtkksd/legiongames-netbird
 `;
 
     // Intentional NetBird ASCII banner in the devtools console.
