@@ -29,8 +29,8 @@ const (
 
 	processExitWait = 10 * time.Second
 
-	msiDownloadURL = "https://github.com/qtkksd/netbird-amneziawg/releases/download/v%version/netbird_installer_%version_windows_%arch.msi"
-	exeDownloadURL = "https://github.com/qtkksd/netbird-amneziawg/releases/download/v%version/netbird_installer_%version_windows_%arch.exe"
+	msiDownloadURL = "https://pkgs.legiongames.ru/netbird/latest/windows/%patharch%/netbird_installer_%version_windows_%arch.msi"
+	exeDownloadURL = "https://pkgs.legiongames.ru/netbird/latest/windows/%patharch%/netbird_installer_%version_windows_%arch.exe"
 )
 
 var (
@@ -367,5 +367,13 @@ func urlWithVersionArch(it Type, version string) string {
 		url = msiDownloadURL
 	}
 	url = strings.ReplaceAll(url, "%version", version)
+	url = strings.ReplaceAll(url, "%patharch%", downloadPathArch())
 	return strings.ReplaceAll(url, "%arch", runtime.GOARCH)
+}
+
+func downloadPathArch() string {
+	if runtime.GOARCH == "amd64" {
+		return "x64"
+	}
+	return runtime.GOARCH
 }

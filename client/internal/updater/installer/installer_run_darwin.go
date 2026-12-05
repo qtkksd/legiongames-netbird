@@ -22,7 +22,7 @@ const (
 
 	defaultTempDir = "/var/lib/netbird/tmp-install"
 
-	pkgDownloadURL = "https://github.com/qtkksd/netbird-amneziawg/releases/download/v%version/netbird_%version_darwin_%arch.pkg"
+	pkgDownloadURL = "https://pkgs.legiongames.ru/netbird/latest/macos/%arch/netbird_%version_darwin_%arch.pkg"
 )
 
 var (

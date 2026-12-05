@@ -1,0 +1,1 @@
+{"signature":"ajkTPReiGps72YcD03qUxybFpDK4395APAK2jaX1/GwaT2dDkZZUbwBC10M7potcumNt5f0H2k8R5fqu+i6MCw==","timestamp":"2026-12-05T12:58:22.467613752Z","key_id":"21495240e79d36b8","algorithm":"ed25519","hash_algo":"sha512"}
