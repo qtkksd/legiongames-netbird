@@ -77,6 +77,10 @@ jobs:
           args: release --clean ${{ env.flags }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Stage signing metadata
+        run: cp -a signrepo dist/
+
       - name: upload non tags for debug purposes
         id: upload_release
         uses: actions/upload-artifact@v4
@@ -219,6 +223,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+          cache: false
+
       - name: Add 7-Zip to PATH
         run: echo "C:\Program Files\7-Zip" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
@@ -332,6 +342,13 @@ jobs:
           NETBIRD_VERSION: "${{ steps.semver_parser.outputs.fullversion }}"
         run: wix build -arch ${{ matrix.arch == 'amd64' && 'x64' || 'arm64' }} -ext WixToolset.Util.wixext -o netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi .\client\netbird.wxs -d ProcessorArchitecture=${{ matrix.arch == 'amd64' && 'x64' || 'arm64' }} -d ArchSuffix=${{ matrix.arch }}
 
+      - name: Sign Windows installers
+        env:
+          NB_ARTIFACT_PRIV_KEY: ${{ secrets.NETBIRD_ARTIFACT_SIGNING_KEY }}
+        run: |
+          go run ./client/cmd/signer sign-artifact --artifact-file "netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.exe"
+          go run ./client/cmd/signer sign-artifact --artifact-file "netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi"
+
       - name: Upload installer artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -339,7 +356,9 @@ jobs:
           name: windows-installer-${{ steps.semver_parser.outputs.fullversion }}-${{ matrix.arch }}
           path: |
             netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.exe
+            netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.exe.sig
             netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi
+            netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi.sig
           retention-days: 3
 
       - name: Upload installers to release
@@ -348,5 +367,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload ${{ github.ref_name }} netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.exe --clobber
+          gh release upload ${{ github.ref_name }} netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.exe.sig --clobber
           gh release upload ${{ github.ref_name }} netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi --clobber
+          gh release upload ${{ github.ref_name }} netbird_installer_${{ steps.semver_parser.outputs.fullversion }}_windows_${{ matrix.arch }}.msi.sig --clobber
 
