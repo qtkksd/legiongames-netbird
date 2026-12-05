@@ -155,10 +155,10 @@ The InfluxDB backend limits in-memory sample storage to prevent unbounded growth
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `NB_METRICS_PUSH_ENABLED` | `false` | Enable metrics push to backend |
-| `NB_METRICS_SERVER_URL` | *(from remote config)* | Ingest server URL (e.g., `https://ingest.netbird.io`) |
+| `NB_METRICS_SERVER_URL` | *(from remote config)* | Ingest server URL (e.g., `<your-ingest-url>`) |
 | `NB_METRICS_INTERVAL` | *(from remote config)* | Push interval (e.g., "1m", "30m", "4h") |
 | `NB_METRICS_FORCE_SENDING` | `false` | Skip remote config, push unconditionally |
-| `NB_METRICS_CONFIG_URL` | `https://ingest.netbird.io/config` | Remote push config URL |
+| `NB_METRICS_CONFIG_URL` | `<your-config-url>` | Remote push config URL |
 
 `NB_METRICS_SERVER_URL` and `NB_METRICS_INTERVAL` override their respective values but do not bypass remote config eligibility checks (version range). Use `NB_METRICS_FORCE_SENDING=true` to skip all remote config gating.
 
