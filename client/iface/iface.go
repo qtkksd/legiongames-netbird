@@ -7,14 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/amnezia-vpn/amneziawg-go/tun/netstack"
 	"github.com/hashicorp/go-multierror"
-	"github.com/netbirdio/netbird/client/internal/amneziawg"
 	"github.com/pion/transport/v3"
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
-
-	wgdevice "github.com/amnezia-vpn/amneziawg-go/device"
 
 	"github.com/netbirdio/netbird/client/errors"
 	"github.com/netbirdio/netbird/client/iface/configurer"
@@ -22,12 +18,13 @@ import (
 	nbnetstack "github.com/netbirdio/netbird/client/iface/netstack"
 	"github.com/netbirdio/netbird/client/iface/udpmux"
 	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/netbirdio/netbird/client/iface/wgbackend"
 	"github.com/netbirdio/netbird/client/iface/wgproxy"
 	"github.com/netbirdio/netbird/monotime"
 )
 
 const (
-	DefaultMTU         = 1380
+	DefaultMTU         = 1280
 	MinMTU             = 576
 	MaxMTU             = 8192
 	DefaultWgPort      = 51820
@@ -52,7 +49,6 @@ func ValidateMTU(mtu uint16) error {
 
 type wgProxyFactory interface {
 	GetProxy() wgproxy.Proxy
-	GetProxyPort() uint16
 	Free() error
 }
 
@@ -65,13 +61,13 @@ type WGIFaceOpts struct {
 	MobileArgs   *device.MobileIFaceArguments
 	TransportNet transport.Net
 	DisableDNS   bool
-	AmneziaConfig amneziawg.AmneziaConfig
 }
 
 // WGIface represents an interface instance
 type WGIface struct {
 	tun           WGTunDevice
 	userspaceBind bool
+	tunOwnedByOS  bool // the OS keeps the interface after the tun is closed
 	mu            sync.Mutex
 
 	configurer     device.WGConfigurer
@@ -81,12 +77,6 @@ type WGIface struct {
 
 func (w *WGIface) GetProxy() wgproxy.Proxy {
 	return w.wgProxyFactory.GetProxy()
-}
-
-// GetProxyPort returns the proxy port used by the WireGuard proxy.
-// Returns 0 if no proxy port is used (e.g., for userspace WireGuard).
-func (w *WGIface) GetProxyPort() uint16 {
-	return w.wgProxyFactory.GetProxyPort()
 }
 
 // GetBind returns the EndpointManager userspace bind mode.
@@ -163,7 +153,10 @@ func (w *WGIface) UpdatePeer(peerKey string, allowedIps []netip.Prefix, keepAliv
 	return w.configurer.UpdatePeer(peerKey, allowedIps, keepAlive, endpoint, preSharedKey)
 }
 
-func (w *WGIface) RemoveEndpointAddress(peerKey string) error {
+// RemoveEndpointAddress clears the endpoint of a peer while keeping it configured with
+// its current preshared key. A backend that has to recreate the peer to do so gives it
+// psk instead when psk is non-nil.
+func (w *WGIface) RemoveEndpointAddress(peerKey string, psk *wgtypes.Key) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.configurer == nil {
@@ -171,7 +164,7 @@ func (w *WGIface) RemoveEndpointAddress(peerKey string) error {
 	}
 
 	log.Debugf("Removing endpoint address: %s", peerKey)
-	return w.configurer.RemoveEndpointAddress(peerKey)
+	return w.configurer.RemoveEndpointAddress(peerKey, psk)
 }
 
 // RemovePeer removes a Wireguard Peer from the interface iface
@@ -232,7 +225,9 @@ func (w *WGIface) Close() error {
 		result = multierror.Append(result, fmt.Errorf("failed to close wireguard interface %s: %w", w.Name(), err))
 	}
 
-	if nbnetstack.IsEnabled() {
+	// The OS owns this interface (iOS utun) and the next start reuses it, so do not wait
+	// for its removal or destroy it.
+	if nbnetstack.IsEnabled() || w.tunOwnedByOS {
 		return errors.FormatErrorOrNil(result)
 	}
 
@@ -280,7 +275,7 @@ func (w *WGIface) GetDevice() *device.FilteredDevice {
 }
 
 // GetWGDevice returns the WireGuard device
-func (w *WGIface) GetWGDevice() *wgdevice.Device {
+func (w *WGIface) GetWGDevice() *wgbackend.Device {
 	return w.tun.Device()
 }
 
@@ -353,7 +348,7 @@ func (w *WGIface) waitUntilRemoved() error {
 }
 
 // GetNet returns the netstack.Net for the netstack device
-func (w *WGIface) GetNet() *netstack.Net {
+func (w *WGIface) GetNet() *wgbackend.NetstackNet {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
