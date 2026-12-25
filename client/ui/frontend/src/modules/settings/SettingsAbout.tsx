@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Browser } from "@wailsio/runtime";
 import netbirdFull from "@/assets/logos/netbird-full.svg";
 import netbirdFullLight from "@/assets/logos/netbird-full-light.svg";
-import { useSettings } from "@/contexts/SettingsContext.tsx";
+import { useGuiVersion } from "@/hooks/useGuiVersion";
 import { useStatus } from "@/contexts/StatusContext.tsx";
 import { UpdateVersionCard } from "@/modules/auto-update/UpdateVersionCard";
 import { useAccentTrigger } from "@/modules/settings/SettingsAccent";
@@ -30,7 +30,7 @@ function openUrl(url: string) {
 export function SettingsAbout() {
     const { t } = useTranslation();
     const { status } = useStatus();
-    const { guiVersion } = useSettings();
+    const guiVersion = useGuiVersion();
     const daemonVersion = status?.daemonVersion ?? "—";
 
     const handleVersionClick = useAccentTrigger();
