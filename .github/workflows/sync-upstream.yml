@@ -6,9 +6,10 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 env:
-  GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   check-upstream:
@@ -23,13 +24,12 @@ jobs:
         with:
           ref: amneziawg
           fetch-depth: 0
-          token: ${{ secrets.PAT_TOKEN }}
 
       - name: Check for new upstream commits
         id: check
         run: |
           git remote add upstream https://github.com/netbirdio/netbird.git
-          git remote set-url origin https://${{ secrets.PAT_TOKEN }}@github.com/qtkksd/netbird-amneziawg.git
+          git remote set-url origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
           git fetch upstream main
           NEW=$(git log origin/amneziawg..upstream/main --oneline)
           if [ -z "$NEW" ]; then
@@ -59,14 +59,13 @@ jobs:
         with:
           ref: amneziawg
           fetch-depth: 0
-          token: ${{ secrets.PAT_TOKEN }}
 
       - name: Set up Git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/netbirdio/netbird.git
-          git remote set-url origin https://${{ secrets.PAT_TOKEN }}@github.com/qtkksd/netbird-amneziawg.git
+          git remote set-url origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
           git fetch upstream main
 
       - name: Create sync branch
@@ -125,10 +124,10 @@ jobs:
         with:
           ref: amneziawg
           fetch-depth: 0
-          token: ${{ secrets.PAT_TOKEN }}
 
       - name: Install GitHub CLI
         run: |
+          command -v gh || true
 
       - name: Create or update PR
         run: |
