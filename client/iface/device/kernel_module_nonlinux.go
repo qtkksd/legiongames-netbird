@@ -2,10 +2,8 @@
 
 package device
 
-import "github.com/netbirdio/netbird/client/internal/amneziawg"
-
 // WireGuardModuleIsLoaded reports whether the kernel WireGuard module is available.
-func WireGuardModuleIsLoaded(_ amneziawg.AmneziaConfig) bool {
+func WireGuardModuleIsLoaded() bool {
 	return false
 }
 
