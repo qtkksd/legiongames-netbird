@@ -43,7 +43,7 @@ pipeline {
           if (!(channel in ['stg', 'prod'])) { error "Invalid channel: ${channel}" }
           env.NETBIRD_CHANNEL = channel
           def full = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
-          def short = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+          def shortSha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
           def exact = sh(script: "git describe --tags --exact-match 2>/dev/null | grep -E '^v[0-9]' || true", returnStdout: true).trim()
           def vparam = (params.VERSION ?: '').trim()
           def version
@@ -52,13 +52,13 @@ pipeline {
           } else if (exact) {
             version = exact.startsWith('v') ? exact.substring(1) : exact
           } else {
-            version = "0.0.0-dev.${short}"
+            version = "0.0.0-dev.${shortSha}"
           }
           env.NETBIRD_VERSION = version
           env.NETBIRD_TAG = "v${version}"
           env.NETBIRD_EXACT_TAG = exact
           env.NETBIRD_COMMIT_FULL = full
-          env.NETBIRD_COMMIT_SHORT = short
+          env.NETBIRD_COMMIT_SHORT = shortSha
           env.NETBIRD_BUILD_DATE = sh(script: 'date -u +%Y-%m-%dT%H:%M:%SZ', returnStdout: true).trim()
           env.NETBIRD_BUILD = (env.BUILD_NUMBER ?: '0').trim()
           def minSup = (params.MIN_SUPPORTED ?: '0.0.0').trim()
