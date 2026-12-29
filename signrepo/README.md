@@ -28,3 +28,11 @@ offline/HSM custody; the artifact private key is provided to CI as
 
 All update artifacts and signing metadata are downloaded from
 `pkgs.legiongames.ru`. GitHub is used only as the public source-code reference.
+
+## Key rotation (2026-12-29)
+
+`artifact-key-pub.pem` is a signed bundle containing the previous artifact
+key `05322744c24b35ea` and the new artifact key `7a606a4e62b1412f`.
+Keep both until all clients have rotated; the artifact private keys are held
+in OpenBao (`prod/netbird` / `stg/netbird`) and CI uses
+`NETBIRD_ARTIFACT_SIGNING_KEY`.
