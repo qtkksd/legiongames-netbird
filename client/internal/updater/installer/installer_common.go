@@ -101,6 +101,10 @@ func (u *Installer) RunInstallation(ctx context.Context, targetVersion string) (
 		"--service-dir", workspace,
 	}
 
+	if IsHeadless(ctx) {
+		args = append(args, "--headless")
+	}
+
 	if isDryRunEnabled() {
 		args = append(args, "--dry-run=true")
 	}

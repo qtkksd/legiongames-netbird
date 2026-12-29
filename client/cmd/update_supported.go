@@ -26,6 +26,7 @@ var (
 	installerFile  string
 	serviceDirFlag string
 	dryRunFlag     bool
+	headlessFlag   bool
 )
 
 func init() {
@@ -33,6 +34,7 @@ func init() {
 	updateCmd.Flags().StringVar(&installerFile, "installer-file", "", "installer file")
 	updateCmd.Flags().StringVar(&serviceDirFlag, "service-dir", "", "service directory")
 	updateCmd.Flags().BoolVar(&dryRunFlag, "dry-run", false, "dry run the update process without making any changes")
+	updateCmd.Flags().BoolVar(&headlessFlag, "headless", false, "do not relaunch the desktop UI after installing")
 }
 
 // isUpdateBinary checks if the current executable is named "update" or "update.exe"
@@ -55,7 +57,11 @@ func updateFunc(cmd *cobra.Command, args []string) error {
 
 	log.Infof("updater started: %s", serviceDirFlag)
 	updater := installer.NewWithDir(tempDirFlag)
-	if err := updater.Setup(context.Background(), dryRunFlag, installerFile, serviceDirFlag); err != nil {
+	ctx := context.Background()
+	if headlessFlag {
+		ctx = installer.WithHeadless(ctx)
+	}
+	if err := updater.Setup(ctx, dryRunFlag, installerFile, serviceDirFlag); err != nil {
 		log.Errorf("failed to update application: %v", err)
 		return err
 	}

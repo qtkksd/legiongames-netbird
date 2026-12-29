@@ -542,7 +542,11 @@ func (m *Manager) install(ctx context.Context, pendingVersion *v.Version, showUI
 	}
 
 	inst := newInstaller()
-	if err := inst.RunInstallation(ctx, pendingVersion.String()); err != nil { //nolint:staticcheck // always errors on platforms without an installer
+	installCtx := ctx
+	if !showUI {
+		installCtx = installer.WithHeadless(ctx)
+	}
+	if err := inst.RunInstallation(installCtx, pendingVersion.String()); err != nil { //nolint:staticcheck // always errors on platforms without an installer
 		log.Errorf("error triggering update: %v", err)
 		if showUI {
 			m.statusRecorder.PublishEvent(

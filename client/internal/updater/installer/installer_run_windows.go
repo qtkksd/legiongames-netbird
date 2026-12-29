@@ -44,6 +44,7 @@ var (
 // This will be run by the updater process
 func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string, daemonFolder string) (resultErr error) {
 	resultHandler := NewResultHandler(u.tempDir)
+	headless := IsHeadless(ctx)
 
 	var uiSessions []uint32
 
@@ -54,9 +55,13 @@ func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string
 			log.Errorf("failed to start daemon: %v", err)
 		}
 
-		log.Infof("starting UI back")
-		if err := u.startUI(daemonFolder, uiSessions); err != nil {
-			log.Errorf("failed to start UI: %v", err)
+		if headless {
+			log.Infof("headless update: not restarting UI")
+		} else {
+			log.Infof("starting UI back")
+			if err := u.startUI(daemonFolder, uiSessions); err != nil {
+				log.Errorf("failed to start UI: %v", err)
+			}
 		}
 
 		log.Infof("write out result")
@@ -92,6 +97,16 @@ func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string
 	// InstallValidate has already registered the file as in use.
 	uiSessions = killUI()
 
+	// The NSIS installer can run the previous uninstaller, but if the daemon
+	// image is still mapped when the new files are extracted, Netbird.exe is
+	// left behind and only the UI is upgraded. Stop the daemon and wait for the
+	// executable file to become writable before launching the installer.
+	if err := u.stopDaemonForUpdate(daemonFolder); err != nil {
+		resultErr = err
+		log.Errorf("failed to stop daemon before install: %v", err)
+		return
+	}
+
 	var cmd *exec.Cmd
 	switch installerType {
 	case TypeExe:
@@ -124,6 +139,25 @@ func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string
 	}
 
 	return nil
+}
+
+func (u *Installer) stopDaemonForUpdate(daemonFolder string) error {
+	daemonPath := filepath.Join(daemonFolder, daemonName)
+	cmd := exec.Command(daemonPath, "service", "stop")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		log.Debugf("service stop returned error (may already be stopped): %v, output: %s", err, string(output))
+	}
+
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		file, err := os.OpenFile(daemonPath, os.O_RDWR, 0)
+		if err == nil {
+			_ = file.Close()
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return fmt.Errorf("daemon binary is still locked after stop: %s", daemonPath)
 }
 
 func (u *Installer) startDaemon(daemonFolder string) error {
