@@ -74,7 +74,7 @@ pipeline {
 set -euo pipefail
 HOSTWS=$(printf '%s' "$WORKSPACE" | sed 's#^/var/jenkins_home#/root/jenkins/home#')
 mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath dist/.ci-cache/bin
-docker run --rm -u "$(id -u):$(id -g)" \
+docker run --rm -u 0:0 \
   -v "$HOSTWS:/src" -w /src \
   -v "$HOSTWS/dist/.ci-cache:/ci-cache" \
   -e HOME=/ci-cache/home \
@@ -82,7 +82,7 @@ docker run --rm -u "$(id -u):$(id -g)" \
   -e GOMODCACHE=/ci-cache/go-mod \
   -e GOPATH=/ci-cache/gopath \
   -e GOTOOLCHAIN=local \
-  golang:1.26 sh scripts/jenkins/netbird_in_container.sh test
+  golang:1.26 sh -c 'getent group 1000 >/dev/null || groupadd -g 1000 builder; id -u builder >/dev/null 2>&1 || useradd -u 1000 -g 1000 -m builder; exec setpriv --reuid=1000 --regid=1000 --clear-groups sh scripts/jenkins/netbird_in_container.sh test'
 '''
       }
     }
