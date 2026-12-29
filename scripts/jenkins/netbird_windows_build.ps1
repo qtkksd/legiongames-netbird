@@ -129,10 +129,11 @@ if (-not $needWails) {
     if ((Get-Item $goMod).LastWriteTimeUtc -gt (Get-Item $wailsExe).LastWriteTimeUtc) { $needWails = $true }
 }
 if ($needWails) {
-    Write-Step "Building wails3 CLI from repository module"
-    & $goExe build -trimpath -o $wailsExe "github.com/wailsapp/wails/v3/cmd/wails3"
-    if ($LASTEXITCODE -ne 0) { throw "wails3 CLI build failed" }
+    Write-Step "Installing wails3 CLI"
+    & $goExe install "github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.3"
+    if ($LASTEXITCODE -ne 0) { throw "wails3 CLI install failed" }
 }
+if (-not (Test-Path $wailsExe)) { throw "wails3 CLI missing after install: $wailsExe" }
 
 # --- goversioninfo ---
 $goversioninfoExe = Join-Path $ToolBin "goversioninfo.exe"
