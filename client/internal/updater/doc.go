@@ -1,12 +1,15 @@
-// Package updater provides automatic update management for the NetBird client.
-// It monitors for new versions, handles update triggers from management server directives,
-// and orchestrates the download and installation of client updates.
+// Package updater provides client update management for the NetBird client.
+// It monitors for new versions, handles update announcements from management
+// server directives, and installs updates only when a user explicitly triggers
+// them through the daemon RPC, CLI or UI.
 //
 // # Overview
 //
-// The update manager operates as a background service that continuously monitors for
-// available updates and automatically initiates the update process when conditions are met.
-// It integrates with the installer package to perform the actual installation.
+// The update manager operates as a background service that monitors for
+// available updates. Management directives, including AlwaysUpdate, only detect
+// and announce versions; they never install automatically. Explicit installs
+// (ClientUpdateInstall / Manager.ClientUpdateInstall) orchestrate the download,
+// verification and installation through the installer package.
 //
 // # Update Flow
 //

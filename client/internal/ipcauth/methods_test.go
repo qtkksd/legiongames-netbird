@@ -53,6 +53,17 @@ func TestMethodPoliciesCoverService(t *testing.T) {
 	}
 }
 
+// Unprivileged local callers (for example a headless GUI) must be able to
+// query update status and trigger an explicit user-approved install; the
+// privileged daemon performs the actual install.
+func TestClientUpdateMethodsAllowIdentifiedLocalCallers(t *testing.T) {
+	for _, method := range []string{"ClientUpdateStatus", "ClientUpdateInstall"} {
+		policy := methodPolicies[servicePath+method]
+		assert.LessOrEqual(t, policy.Level, AuthzLevelIdentified,
+			"%s must be callable by an identified unprivileged local caller", method)
+	}
+}
+
 // A key without the service prefix can never match.
 func TestMethodPolicyKeysAreFullMethodNames(t *testing.T) {
 	for method := range methodPolicies {

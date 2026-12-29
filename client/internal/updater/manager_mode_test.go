@@ -176,7 +176,7 @@ func Test_SetVersion_MalformedFallsBackToDownloadOnly(t *testing.T) {
 	}
 }
 
-func Test_SetVersion_ForceChangeAppliesWithSameVersion(t *testing.T) {
+func Test_SetVersion_ForceWithSameVersionIsIgnored(t *testing.T) {
 	m := NewManager(context.Background(), peer.NewRecorder(""), statemanager.New(path.Join(t.TempDir(), "update-test-force-change.json")))
 	m.update = &versionUpdateMock{}
 	m.autoUpdateSupported = func() bool { return true }
@@ -186,11 +186,11 @@ func Test_SetVersion_ForceChangeAppliesWithSameVersion(t *testing.T) {
 
 	m.updateMutex.Lock()
 	defer m.updateMutex.Unlock()
-	if !m.forceUpdate {
-		t.Fatal("enabling force update without a version change must take effect")
-	}
 	if m.expectedVersion == nil || m.expectedVersion.String() != "1.0.1" {
 		t.Fatalf("expected version 1.0.1 to stay set, got %v", m.expectedVersion)
+	}
+	if m.mode != modeManaged {
+		t.Fatalf("expected force directive to remain a managed announcement, mode=%v", m.mode)
 	}
 }
 
@@ -242,6 +242,30 @@ func Test_SetVersion_ForceStartsLoopWithoutSubscriber(t *testing.T) {
 	}
 	if event := waitForAnyEvent(sub, 300*time.Millisecond); event != nil {
 		t.Fatalf("no install expected when already on the forced version, got %v", event)
+	}
+}
+
+func Test_SetVersion_ForceAnnouncesWithoutInstalling(t *testing.T) {
+	recorder := peer.NewRecorder("")
+	sub := recorder.SubscribeToEvents()
+	defer recorder.UnsubscribeFromEvents(sub)
+
+	m := NewManager(context.Background(), recorder, statemanager.New(path.Join(t.TempDir(), "update-test-force-announce.json")))
+	m.update = &versionUpdateMock{}
+	m.currentVersion = "1.0.0"
+	m.autoUpdateSupported = func() bool { return true }
+	defer m.Stop()
+
+	// No UI subscriber and no manual Start: the forced directive starts the
+	// detection loop, announces the version, and stops short of installing.
+	m.SetVersion("1.0.1", true)
+
+	ver, enforced := waitForUpdateEvent(sub, 2*time.Second)
+	if ver != "1.0.1" || !enforced {
+		t.Fatalf("expected enforced announcement for 1.0.1, got %q enforced=%v", ver, enforced)
+	}
+	if event := waitForAnyEvent(sub, 300*time.Millisecond); event != nil {
+		t.Fatalf("forced directive must never auto-install, got event %v", event)
 	}
 }
 

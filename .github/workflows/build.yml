@@ -87,6 +87,70 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Stage and sign Linux update artifacts
+        # The client downloads the artifact as netbird-<arch>.bin locally and
+        # verifies tag/v<version>/netbird-<arch>.bin.sig, while the pkgs URL
+        # remains latest/linux/<arch>/netbird.bin. Signature content below is
+        # produced by signing netbird.bin; the pkgs staging script must publish
+        # it under the arch-specific signature name for each architecture.
+        env:
+          NB_ARTIFACT_PRIV_KEY: ${{ secrets.NETBIRD_ARTIFACT_SIGNING_KEY }}
+          VERSION: ${{ steps.semver_parser.outputs.fullversion }}
+        run: |
+          set -euo pipefail
+          root="dist/linux-update-artifacts/linux"
+          for arch in amd64 arm64; do
+            out="$root/$arch"
+            mkdir -p "$out"
+
+            deb=$(find dist -maxdepth 1 -type f -name "netbird_*_linux_${arch}.deb" | head -n 1)
+            rpm=$(find dist -maxdepth 1 -type f -name "netbird_*_linux_${arch}.rpm" | head -n 1)
+            if [ -z "$deb" ] || [ -z "$rpm" ]; then
+              echo "missing Linux packages for ${arch}: deb='${deb}' rpm='${rpm}'" >&2
+              exit 1
+            fi
+
+            work=$(mktemp -d)
+            dpkg-deb -x "$deb" "$work/root"
+            install -m 0755 "$work/root/usr/bin/netbird" "$out/netbird.bin"
+            rm -rf "$work"
+
+            cp "$deb" "$out/netbird_${VERSION}_linux_${arch}.deb"
+            cp "$rpm" "$out/netbird_${VERSION}_linux_${arch}.rpm"
+
+            go run ./client/cmd/signer sign-artifact --artifact-file "$out/netbird.bin"
+            go run ./client/cmd/signer sign-artifact --artifact-file "$out/netbird_${VERSION}_linux_${arch}.deb"
+            go run ./client/cmd/signer sign-artifact --artifact-file "$out/netbird_${VERSION}_linux_${arch}.rpm"
+          done
+
+      - name: Upload Linux update artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-update-artifacts
+          path: dist/linux-update-artifacts/
+          retention-days: 7
+
+      - name: Upload Linux update artifacts to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.semver_parser.outputs.fullversion }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            dir="dist/linux-update-artifacts/linux/$arch"
+            cp "$dir/netbird.bin" "$dir/netbird_${VERSION}_linux_${arch}.bin"
+            cp "$dir/netbird.bin.sig" "$dir/netbird_${VERSION}_linux_${arch}.bin.sig"
+            gh release upload "${GITHUB_REF_NAME}" \
+              "$dir/netbird_${VERSION}_linux_${arch}.bin" \
+              "$dir/netbird_${VERSION}_linux_${arch}.bin.sig" \
+              "$dir/netbird_${VERSION}_linux_${arch}.deb" \
+              "$dir/netbird_${VERSION}_linux_${arch}.deb.sig" \
+              "$dir/netbird_${VERSION}_linux_${arch}.rpm" \
+              "$dir/netbird_${VERSION}_linux_${arch}.rpm.sig" \
+              --clobber
+          done
+
       - name: Stage signing metadata
         run: cp -a signrepo dist/
 

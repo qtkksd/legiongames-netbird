@@ -29,6 +29,13 @@ const (
 
 var errNoUpdateState = errors.New("no update state found")
 
+type installerRunner interface {
+	RunInstallation(ctx context.Context, targetVersion string) error
+	TempDir() string
+}
+
+var newInstaller = func() installerRunner { return installer.New() }
+
 type updateMode int
 
 type UpdateState struct {
@@ -46,9 +53,8 @@ type Manager struct {
 	statusRecorder *peer.Status
 	stateManager   *statemanager.Manager
 
-	mode        updateMode
-	modeGen     uint64
-	forceUpdate bool // true when management sets AlwaysUpdate; skips UI interaction and installs directly
+	mode    updateMode
+	modeGen uint64
 
 	lastTrigger    time.Time
 	mgmUpdateChan  chan struct{}
@@ -65,7 +71,7 @@ type Manager struct {
 	pendingVersion *v.Version
 
 	// updateMutex protects update, expectedVersion, updateToLatestVersion,
-	// mode, modeGen, forceUpdate, pendingVersion, and lastTrigger fields
+	// mode, modeGen, pendingVersion, and lastTrigger fields
 	updateMutex sync.Mutex
 
 	// installMutex and installing guard against concurrent installation attempts
@@ -186,6 +192,12 @@ func (m *Manager) SetDownloadOnly() {
 
 func (m *Manager) SetVersion(expectedVersion string, forceUpdate bool) {
 	log.Infof("expected version changed to %s, force update: %t", expectedVersion, forceUpdate)
+	if forceUpdate {
+		// Management's AlwaysUpdate directive never installs on its own. The
+		// update is still detected and announced, but installation requires an
+		// explicit user action through the UI, CLI or daemon RPC.
+		log.Infof("ignoring forced auto-install for %s: updates require explicit user action", expectedVersion)
+	}
 
 	if !m.autoUpdateSupported() {
 		log.Warnf("auto-update not supported on this platform")
@@ -193,16 +205,25 @@ func (m *Manager) SetVersion(expectedVersion string, forceUpdate bool) {
 		return
 	}
 
-	if m.applyDirective(expectedVersion, forceUpdate) && forceUpdate {
-		// A forced update installs without user interaction, so it must not wait
-		// for a UI to subscribe to daemon events, the only other caller of Start.
+	m.applyDirective(expectedVersion)
+	if forceUpdate && expectedVersion != "" && (expectedVersion == latestVersion || versionParses(expectedVersion)) {
+		// Start the loop so a headless client still detects and announces the
+		// version management asks for. handleUpdate only records/announces it;
+		// it never installs without an explicit user action. Start is idempotent;
+		// calling it even for a repeated directive lets detection begin after a
+		// later AlwaysUpdate flip.
 		m.Start(m.ctx)
 	}
 }
 
+func versionParses(s string) bool {
+	_, err := v.NewVersion(s)
+	return err == nil
+}
+
 // applyDirective records a management directive and reports whether it put the
 // manager into a new managed state.
-func (m *Manager) applyDirective(expectedVersion string, forceUpdate bool) bool {
+func (m *Manager) applyDirective(expectedVersion string) bool {
 	m.updateMutex.Lock()
 	defer m.updateMutex.Unlock()
 
@@ -227,14 +248,13 @@ func (m *Manager) applyDirective(expectedVersion string, forceUpdate bool) bool 
 		expectedSemVer = parsed
 	}
 
-	if m.sameDirectiveLocked(expectedSemVer, forceUpdate) {
+	if m.sameDirectiveLocked(expectedSemVer) {
 		return false
 	}
 
 	m.setModeLocked(modeManaged)
 	m.expectedVersion = expectedSemVer
 	m.updateToLatestVersion = expectedSemVer == nil
-	m.forceUpdate = forceUpdate
 
 	select {
 	case m.mgmUpdateChan <- struct{}{}:
@@ -264,12 +284,14 @@ func (m *Manager) Install(ctx context.Context) error {
 		return fmt.Errorf("no pending version to install")
 	}
 
-	return m.tryInstall(ctx, pending)
+	return m.tryInstall(ctx, pending, true)
 }
 
 // tryInstall ensures only one installation runs at a time. Concurrent callers
 // receive an error immediately rather than queuing behind a running install.
-func (m *Manager) tryInstall(ctx context.Context, targetVersion *v.Version) error {
+// showUI is true only for the desktop UI install button; headless callers
+// (CLI/client-update) must not publish progress-window events.
+func (m *Manager) tryInstall(ctx context.Context, targetVersion *v.Version, showUI bool) error {
 	m.installMutex.Lock()
 	if m.installing {
 		m.installMutex.Unlock()
@@ -278,13 +300,15 @@ func (m *Manager) tryInstall(ctx context.Context, targetVersion *v.Version) erro
 	m.installing = true
 	m.installMutex.Unlock()
 
-	defer func() {
+	err := m.install(ctx, targetVersion, showUI)
+	if err != nil {
 		m.installMutex.Lock()
 		m.installing = false
 		m.installMutex.Unlock()
-	}()
-
-	return m.install(ctx, targetVersion)
+	}
+	// A successful install keeps installing set until the daemon restarts with
+	// the new binary, so overlapping triggers are rejected and status reports it.
+	return err
 }
 
 // NotifyUI re-publishes the current update state to a newly connected UI client.
@@ -382,7 +406,6 @@ func (m *Manager) handleUpdate(ctx context.Context) {
 
 	mode := m.mode
 	gen := m.modeGen
-	forceUpdate := m.forceUpdate
 	curLatestVersion := m.update.LatestVersion()
 
 	switch {
@@ -408,7 +431,7 @@ func (m *Manager) handleUpdate(ctx context.Context) {
 	}
 
 	log.Debugf("checking update option, current version: %s, target version: %s", m.currentVersion, updateVersion)
-	if !m.shouldUpdate(updateVersion, forceUpdate) {
+	if !m.shouldUpdate(updateVersion) {
 		m.updateMutex.Unlock()
 		return
 	}
@@ -416,7 +439,7 @@ func (m *Manager) handleUpdate(ctx context.Context) {
 	m.lastTrigger = time.Now()
 	log.Infof("new version available: %s", updateVersion)
 
-	if mode == modeManaged && !forceUpdate {
+	if mode == modeManaged {
 		m.pendingVersion = updateVersion
 	}
 	m.updateMutex.Unlock()
@@ -431,13 +454,8 @@ func (m *Manager) handleUpdate(ctx context.Context) {
 		return
 	}
 
-	if forceUpdate {
-		if err := m.tryInstall(ctx, updateVersion); err != nil {
-			log.Errorf("force update failed: %v", err)
-		}
-		return
-	}
-
+	// Managed updates wait for an explicit user action. Never install here,
+	// even if management asked for AlwaysUpdate.
 	m.announceVersion(updateVersion, true)
 }
 
@@ -474,8 +492,8 @@ func (m *Manager) modeChanged(gen uint64) bool {
 	return m.modeGen != gen
 }
 
-func (m *Manager) sameDirectiveLocked(expectedVersion *v.Version, forceUpdate bool) bool {
-	if m.mode != modeManaged || m.forceUpdate != forceUpdate {
+func (m *Manager) sameDirectiveLocked(expectedVersion *v.Version) bool {
+	if m.mode != modeManaged {
 		return false
 	}
 	if expectedVersion == nil {
@@ -487,28 +505,29 @@ func (m *Manager) sameDirectiveLocked(expectedVersion *v.Version, forceUpdate bo
 func (m *Manager) setModeLocked(mode updateMode) {
 	m.mode = mode
 	m.modeGen++
-	m.forceUpdate = false
 	m.expectedVersion = nil
 	m.updateToLatestVersion = false
 	m.pendingVersion = nil
 	m.lastTrigger = time.Time{}
 }
 
-func (m *Manager) install(ctx context.Context, pendingVersion *v.Version) error {
-	m.statusRecorder.PublishEvent(
-		cProto.SystemEvent_CRITICAL,
-		cProto.SystemEvent_SYSTEM,
-		"Updating client",
-		"Installing update now.",
-		nil,
-	)
-	m.statusRecorder.PublishEvent(
-		cProto.SystemEvent_CRITICAL,
-		cProto.SystemEvent_SYSTEM,
-		"",
-		"",
-		map[string]string{"progress_window": "show", "version": pendingVersion.String()},
-	)
+func (m *Manager) install(ctx context.Context, pendingVersion *v.Version, showUI bool) error {
+	if showUI {
+		m.statusRecorder.PublishEvent(
+			cProto.SystemEvent_CRITICAL,
+			cProto.SystemEvent_SYSTEM,
+			"Updating client",
+			"Installing update now.",
+			nil,
+		)
+		m.statusRecorder.PublishEvent(
+			cProto.SystemEvent_CRITICAL,
+			cProto.SystemEvent_SYSTEM,
+			"",
+			"",
+			map[string]string{"progress_window": "show", "version": pendingVersion.String()},
+		)
+	}
 
 	updateState := UpdateState{
 		PreUpdateVersion: m.currentVersion,
@@ -522,16 +541,18 @@ func (m *Manager) install(ctx context.Context, pendingVersion *v.Version) error 
 		}
 	}
 
-	inst := installer.New()
+	inst := newInstaller()
 	if err := inst.RunInstallation(ctx, pendingVersion.String()); err != nil { //nolint:staticcheck // always errors on platforms without an installer
 		log.Errorf("error triggering update: %v", err)
-		m.statusRecorder.PublishEvent(
-			cProto.SystemEvent_ERROR,
-			cProto.SystemEvent_SYSTEM,
-			"Auto-update failed",
-			fmt.Sprintf("Auto-update failed: %v", err),
-			nil,
-		)
+		if showUI {
+			m.statusRecorder.PublishEvent(
+				cProto.SystemEvent_ERROR,
+				cProto.SystemEvent_SYSTEM,
+				"Auto-update failed",
+				fmt.Sprintf("Auto-update failed: %v", err),
+				nil,
+			)
+		}
 		return err
 	}
 	return nil
@@ -568,7 +589,7 @@ func (m *Manager) loadAndDeleteUpdateState(ctx context.Context) (*UpdateState, e
 	return updateState, nil
 }
 
-func (m *Manager) shouldUpdate(updateVersion *v.Version, forceUpdate bool) bool {
+func (m *Manager) shouldUpdate(updateVersion *v.Version) bool {
 	if version.IsDevelopmentVersion(m.currentVersion) {
 		log.Debugf("skipping auto-update, running development version")
 		return false
@@ -583,16 +604,11 @@ func (m *Manager) shouldUpdate(updateVersion *v.Version, forceUpdate bool) bool 
 		return false
 	}
 
-	if forceUpdate && time.Since(m.lastTrigger) < 3*time.Minute {
-		log.Infof("skipping auto-update, last update was %s ago", time.Since(m.lastTrigger))
-		return false
-	}
-
 	return true
 }
 
 func (m *Manager) lastResultErrReason() string {
-	inst := installer.New()
+	inst := newInstaller()
 	result := installer.NewResultHandler(inst.TempDir())
 	return result.GetErrorResultReason()
 }

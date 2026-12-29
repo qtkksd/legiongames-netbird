@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/go-multierror"
-	goversion "github.com/hashicorp/go-version"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/client/internal/updater/downloader"
@@ -241,19 +240,6 @@ func (u *Installer) copyUpdater() (string, error) {
 	}
 
 	return dst, nil
-}
-
-func validateTargetVersion(targetVersion string) error {
-	if targetVersion == "" {
-		return fmt.Errorf("target version cannot be empty")
-	}
-
-	_, err := goversion.NewVersion(targetVersion)
-	if err != nil {
-		return fmt.Errorf("invalid target version %q: %w", targetVersion, err)
-	}
-
-	return nil
 }
 
 func copyFile(src, dst string) error {

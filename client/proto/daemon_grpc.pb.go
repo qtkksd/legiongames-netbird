@@ -55,6 +55,8 @@ const (
 	DaemonService_Logout_FullMethodName                     = "/daemon.DaemonService/Logout"
 	DaemonService_GetFeatures_FullMethodName                = "/daemon.DaemonService/GetFeatures"
 	DaemonService_TriggerUpdate_FullMethodName              = "/daemon.DaemonService/TriggerUpdate"
+	DaemonService_ClientUpdateStatus_FullMethodName         = "/daemon.DaemonService/ClientUpdateStatus"
+	DaemonService_ClientUpdateInstall_FullMethodName        = "/daemon.DaemonService/ClientUpdateInstall"
 	DaemonService_GetPeerSSHHostKey_FullMethodName          = "/daemon.DaemonService/GetPeerSSHHostKey"
 	DaemonService_RequestJWTAuth_FullMethodName             = "/daemon.DaemonService/RequestJWTAuth"
 	DaemonService_WaitJWTToken_FullMethodName               = "/daemon.DaemonService/WaitJWTToken"
@@ -143,6 +145,12 @@ type DaemonServiceClient interface {
 	// TriggerUpdate initiates installation of the pending enforced version.
 	// Called when the user clicks the install button in the UI (Mode 2 / enforced update).
 	TriggerUpdate(ctx context.Context, in *TriggerUpdateRequest, opts ...grpc.CallOption) (*TriggerUpdateResponse, error)
+	// ClientUpdateStatus reports the client update state. It is safe to call
+	// from an unprivileged local client and never triggers an installation.
+	ClientUpdateStatus(ctx context.Context, in *ClientUpdateStatusRequest, opts ...grpc.CallOption) (*ClientUpdateStatusResponse, error)
+	// ClientUpdateInstall explicitly starts a headless client update. It is
+	// only ever called on an explicit user action from a CLI or UI.
+	ClientUpdateInstall(ctx context.Context, in *ClientUpdateInstallRequest, opts ...grpc.CallOption) (*ClientUpdateInstallResponse, error)
 	// GetPeerSSHHostKey retrieves SSH host key for a specific peer
 	GetPeerSSHHostKey(ctx context.Context, in *GetPeerSSHHostKeyRequest, opts ...grpc.CallOption) (*GetPeerSSHHostKeyResponse, error)
 	// RequestJWTAuth initiates JWT authentication flow for SSH
@@ -581,6 +589,26 @@ func (c *daemonServiceClient) TriggerUpdate(ctx context.Context, in *TriggerUpda
 	return out, nil
 }
 
+func (c *daemonServiceClient) ClientUpdateStatus(ctx context.Context, in *ClientUpdateStatusRequest, opts ...grpc.CallOption) (*ClientUpdateStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClientUpdateStatusResponse)
+	err := c.cc.Invoke(ctx, DaemonService_ClientUpdateStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonServiceClient) ClientUpdateInstall(ctx context.Context, in *ClientUpdateInstallRequest, opts ...grpc.CallOption) (*ClientUpdateInstallResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClientUpdateInstallResponse)
+	err := c.cc.Invoke(ctx, DaemonService_ClientUpdateInstall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *daemonServiceClient) GetPeerSSHHostKey(ctx context.Context, in *GetPeerSSHHostKeyRequest, opts ...grpc.CallOption) (*GetPeerSSHHostKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetPeerSSHHostKeyResponse)
@@ -784,6 +812,12 @@ type DaemonServiceServer interface {
 	// TriggerUpdate initiates installation of the pending enforced version.
 	// Called when the user clicks the install button in the UI (Mode 2 / enforced update).
 	TriggerUpdate(context.Context, *TriggerUpdateRequest) (*TriggerUpdateResponse, error)
+	// ClientUpdateStatus reports the client update state. It is safe to call
+	// from an unprivileged local client and never triggers an installation.
+	ClientUpdateStatus(context.Context, *ClientUpdateStatusRequest) (*ClientUpdateStatusResponse, error)
+	// ClientUpdateInstall explicitly starts a headless client update. It is
+	// only ever called on an explicit user action from a CLI or UI.
+	ClientUpdateInstall(context.Context, *ClientUpdateInstallRequest) (*ClientUpdateInstallResponse, error)
 	// GetPeerSSHHostKey retrieves SSH host key for a specific peer
 	GetPeerSSHHostKey(context.Context, *GetPeerSSHHostKeyRequest) (*GetPeerSSHHostKeyResponse, error)
 	// RequestJWTAuth initiates JWT authentication flow for SSH
@@ -941,6 +975,12 @@ func (UnimplementedDaemonServiceServer) GetFeatures(context.Context, *GetFeature
 }
 func (UnimplementedDaemonServiceServer) TriggerUpdate(context.Context, *TriggerUpdateRequest) (*TriggerUpdateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerUpdate not implemented")
+}
+func (UnimplementedDaemonServiceServer) ClientUpdateStatus(context.Context, *ClientUpdateStatusRequest) (*ClientUpdateStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClientUpdateStatus not implemented")
+}
+func (UnimplementedDaemonServiceServer) ClientUpdateInstall(context.Context, *ClientUpdateInstallRequest) (*ClientUpdateInstallResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClientUpdateInstall not implemented")
 }
 func (UnimplementedDaemonServiceServer) GetPeerSSHHostKey(context.Context, *GetPeerSSHHostKeyRequest) (*GetPeerSSHHostKeyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPeerSSHHostKey not implemented")
@@ -1626,6 +1666,42 @@ func _DaemonService_TriggerUpdate_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DaemonService_ClientUpdateStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClientUpdateStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServiceServer).ClientUpdateStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DaemonService_ClientUpdateStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServiceServer).ClientUpdateStatus(ctx, req.(*ClientUpdateStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DaemonService_ClientUpdateInstall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClientUpdateInstallRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServiceServer).ClientUpdateInstall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DaemonService_ClientUpdateInstall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServiceServer).ClientUpdateInstall(ctx, req.(*ClientUpdateInstallRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DaemonService_GetPeerSSHHostKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPeerSSHHostKeyRequest)
 	if err := dec(in); err != nil {
@@ -1973,6 +2049,14 @@ var DaemonService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TriggerUpdate",
 			Handler:    _DaemonService_TriggerUpdate_Handler,
+		},
+		{
+			MethodName: "ClientUpdateStatus",
+			Handler:    _DaemonService_ClientUpdateStatus_Handler,
+		},
+		{
+			MethodName: "ClientUpdateInstall",
+			Handler:    _DaemonService_ClientUpdateInstall_Handler,
 		},
 		{
 			MethodName: "GetPeerSSHHostKey",

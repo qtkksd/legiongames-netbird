@@ -1,4 +1,4 @@
-//go:build !windows && !darwin
+//go:build linux
 
 package updater
 
@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,9 +14,6 @@ import (
 	"github.com/netbirdio/netbird/client/internal/peer"
 	"github.com/netbirdio/netbird/client/internal/statemanager"
 )
-
-// On Linux, only Mode 1 (downloadOnly) is supported.
-// SetVersion falls back to download-only because auto-update installation is not supported.
 
 func Test_LatestVersion_Linux(t *testing.T) {
 	testMatrix := []struct {
@@ -62,7 +58,7 @@ func Test_LatestVersion_Linux(t *testing.T) {
 		ver, enforced := waitForUpdateEvent(sub, 500*time.Millisecond)
 		triggeredInit := ver != ""
 		if enforced {
-			t.Errorf("%s: Linux Mode 1 must never have enforced metadata", c.name)
+			t.Errorf("%s: Linux download-only must never have enforced metadata", c.name)
 		}
 		if triggeredInit != c.shouldUpdateInit {
 			t.Errorf("%s: Initial notify mismatch, expected %v, got %v", c.name, c.shouldUpdateInit, triggeredInit)
@@ -77,7 +73,7 @@ func Test_LatestVersion_Linux(t *testing.T) {
 		ver, enforced = waitForUpdateEvent(sub, 500*time.Millisecond)
 		triggeredLater := ver != ""
 		if enforced {
-			t.Errorf("%s: Linux Mode 1 must never have enforced metadata", c.name)
+			t.Errorf("%s: Linux download-only must never have enforced metadata", c.name)
 		}
 		if triggeredLater != c.shouldUpdateLater {
 			t.Errorf("%s: Later notify mismatch, expected %v, got %v", c.name, c.shouldUpdateLater, triggeredLater)
@@ -90,8 +86,8 @@ func Test_LatestVersion_Linux(t *testing.T) {
 	}
 }
 
-func Test_SetVersion_FallsBackToDownloadOnly_Linux(t *testing.T) {
-	tmpFile := path.Join(t.TempDir(), "update-test-fallback.json")
+func Test_SetVersion_ManagedLinuxAnnounces(t *testing.T) {
+	tmpFile := path.Join(t.TempDir(), "update-test-managed.json")
 	recorder := peer.NewRecorder("")
 	sub := recorder.SubscribeToEvents()
 	defer recorder.UnsubscribeFromEvents(sub)
@@ -100,45 +96,37 @@ func Test_SetVersion_FallsBackToDownloadOnly_Linux(t *testing.T) {
 	m.update = &versionUpdateMock{latestVersion: v.Must(v.NewSemver("1.0.5"))}
 	m.currentVersion = "1.0.0"
 	m.Start(context.Background())
+	defer m.Stop()
+
 	m.SetVersion("1.0.1", false)
 
 	ver, enforced := waitForUpdateEvent(sub, 500*time.Millisecond)
-	if ver != "1.0.5" {
-		t.Fatalf("expected download-only event for fetched 1.0.5, got %q", ver)
+	if ver != "1.0.1" {
+		t.Fatalf("expected managed event for pinned version 1.0.1, got %q", ver)
 	}
-	if enforced {
-		t.Error("Linux fallback must never have enforced metadata")
+	if !enforced {
+		t.Error("managed directive must announce an enforced update prompt")
 	}
-
-	m.Stop()
 }
 
-// The installer here is a stub that fails at once, so the forced install path
-// can run end to end in a test without installing anything.
-func Test_SetVersion_ForceInstallsWithoutSubscriber_Linux(t *testing.T) {
+func Test_ForceDirectiveDoesNotAutoInstall_Linux(t *testing.T) {
 	recorder := peer.NewRecorder("")
 	sub := recorder.SubscribeToEvents()
 	defer recorder.UnsubscribeFromEvents(sub)
 
-	m := NewManager(context.Background(), recorder, statemanager.New(path.Join(t.TempDir(), "update-test-force-install.json")))
+	m := NewManager(context.Background(), recorder, statemanager.New(path.Join(t.TempDir(), "update-test-force.json")))
 	m.update = &versionUpdateMock{}
 	m.currentVersion = "1.0.0"
 	m.autoUpdateSupported = func() bool { return true }
 	defer m.Stop()
 
-	// No UI has subscribed to daemon events, and the test never calls Start.
 	m.SetVersion("1.0.1", true)
 
-	event := waitForAnyEvent(sub, 2*time.Second)
-	if event == nil || event.GetMessage() != "Updating client" {
-		t.Fatalf("a forced directive newer than the current version must start an install without a UI subscriber, got %v", event)
+	ver, enforced := waitForUpdateEvent(sub, 2*time.Second)
+	if ver != "1.0.1" || !enforced {
+		t.Fatalf("forced directive must announce availability as a managed update, got %q enforced=%v", ver, enforced)
 	}
-
-	// The stub installer's error proves RunInstallation itself was called.
-	for event != nil && event.GetMessage() != "Auto-update failed" {
-		event = waitForAnyEvent(sub, 2*time.Second)
-	}
-	if event == nil || !strings.Contains(event.GetUserMessage(), "unsupported platform") {
-		t.Fatalf("the forced install must reach the installer, got %v", event)
+	if event := waitForAnyEvent(sub, 300*time.Millisecond); event != nil {
+		t.Fatalf("forced directive must never start an install without explicit user action, got %v", event)
 	}
 }

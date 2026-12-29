@@ -1162,7 +1162,12 @@ func (e *Engine) handleAutoUpdateVersion(autoUpdateSettings *mgmProto.AutoUpdate
 		return
 	}
 
-	e.updateManager.SetVersion(autoUpdateSettings.Version, autoUpdateSettings.AlwaysUpdate)
+	if autoUpdateSettings.AlwaysUpdate {
+		log.Infof("management requested AlwaysUpdate for %s; automatic installation is disabled, announcing availability only", autoUpdateSettings.Version)
+	}
+	// AlwaysUpdate is intentionally not forwarded: installation is only ever
+	// triggered by an explicit user action.
+	e.updateManager.SetVersion(autoUpdateSettings.Version, false)
 }
 
 // phase times a sync sub-phase: it returns a function that records the elapsed

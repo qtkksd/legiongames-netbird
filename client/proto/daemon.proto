@@ -118,6 +118,14 @@ service DaemonService {
   // Called when the user clicks the install button in the UI (Mode 2 / enforced update).
   rpc TriggerUpdate(TriggerUpdateRequest) returns (TriggerUpdateResponse) {}
 
+  // ClientUpdateStatus reports the client update state. It is safe to call
+  // from an unprivileged local client and never triggers an installation.
+  rpc ClientUpdateStatus(ClientUpdateStatusRequest) returns (ClientUpdateStatusResponse) {}
+
+  // ClientUpdateInstall explicitly starts a headless client update. It is
+  // only ever called on an explicit user action from a CLI or UI.
+  rpc ClientUpdateInstall(ClientUpdateInstallRequest) returns (ClientUpdateInstallResponse) {}
+
   // GetPeerSSHHostKey retrieves SSH host key for a specific peer
   rpc GetPeerSSHHostKey(GetPeerSSHHostKeyRequest) returns (GetPeerSSHHostKeyResponse) {}
 
@@ -1029,6 +1037,29 @@ message TriggerUpdateRequest {}
 message TriggerUpdateResponse {
   bool success = 1;
   string errorMsg = 2;
+}
+
+message ClientUpdateStatusRequest {}
+
+message ClientUpdateStatusResponse {
+  bool supported = 1;
+  string current_version = 2;
+  string latest_version = 3;
+  bool update_available = 4;
+  bool required = 5;
+  bool installing = 6;
+  string error = 7;
+}
+
+message ClientUpdateInstallRequest {}
+
+message ClientUpdateInstallResponse {
+  bool ok = 1;
+  bool installing = 2;
+  string current_version = 3;
+  string latest_version = 4;
+  string message = 5;
+  string error = 6;
 }
 
 // GetPeerSSHHostKeyRequest for retrieving SSH host key for a specific peer

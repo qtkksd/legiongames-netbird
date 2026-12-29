@@ -72,13 +72,17 @@ func RequireHolderForFullStatus(r Request) error {
 // DaemonService appears here exactly once.
 var methodPolicies = map[string]MethodPolicy{
 	// Any identified caller.
-	servicePath + "Status":           {Level: AuthzLevelIdentified, Rules: []Rule{RequireHolderForFullStatus}, Action: "reading status"},
-	servicePath + "AddProfile":       {Level: AuthzLevelIdentified, Audit: true, Action: "adding a profile"},
-	servicePath + "ListProfiles":     {Level: AuthzLevelIdentified, Action: "listing profiles"},
-	servicePath + "GetActiveProfile": {Level: AuthzLevelIdentified, Action: "reading the active profile"},
-	servicePath + "GetFeatures":      {Level: AuthzLevelIdentified, Action: "reading feature flags"},
-	servicePath + "WailsUIReady":     {Level: AuthzLevelIdentified, Action: "starting the UI"},
-	servicePath + "RespondApproval":  {Level: AuthzLevelIdentified, Audit: true, Action: "answering a connection approval"},
+	servicePath + "Status":             {Level: AuthzLevelIdentified, Rules: []Rule{RequireHolderForFullStatus}, Action: "reading status"},
+	servicePath + "AddProfile":         {Level: AuthzLevelIdentified, Audit: true, Action: "adding a profile"},
+	servicePath + "ListProfiles":       {Level: AuthzLevelIdentified, Action: "listing profiles"},
+	servicePath + "GetActiveProfile":   {Level: AuthzLevelIdentified, Action: "reading the active profile"},
+	servicePath + "GetFeatures":        {Level: AuthzLevelIdentified, Action: "reading feature flags"},
+	servicePath + "WailsUIReady":       {Level: AuthzLevelIdentified, Action: "starting the UI"},
+	servicePath + "ClientUpdateStatus": {Level: AuthzLevelIdentified, Action: "reading update status"},
+	// Explicit local user action, available to unprivileged callers because
+	// the daemon is the privileged side that performs the install.
+	servicePath + "ClientUpdateInstall": {Level: AuthzLevelIdentified, Audit: true, Action: "starting an update"},
+	servicePath + "RespondApproval":     {Level: AuthzLevelIdentified, Audit: true, Action: "answering a connection approval"},
 	// If a higher level is used, the deny logs message is spammed on frequent UI polls.
 	servicePath + "RegisterUILog": {Level: AuthzLevelIdentified, Action: "registering the UI log"},
 

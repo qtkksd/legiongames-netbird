@@ -119,6 +119,10 @@ var (
 	}
 )
 
+// errOutputAlreadyReported tells Execute that a command already rendered its
+// own error output (for example JSON on stdout) and only the exit code remains.
+var errOutputAlreadyReported = errors.New("command error already reported")
+
 // Execute runs the appropriate Cobra command for the CLI.
 // If the process is the update binary it delegates to updateCmd; otherwise it runs the root command.
 // It returns any error produced during command execution.
@@ -127,7 +131,7 @@ func Execute() error {
 		return updateCmd.Execute()
 	}
 	err := rootCmd.Execute()
-	if err != nil {
+	if err != nil && !errors.Is(err, errOutputAlreadyReported) {
 		printCommandError(rootCmd, err)
 	}
 	return err

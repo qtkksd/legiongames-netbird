@@ -1,7 +1,11 @@
 // Package installer provides functionality for managing NetBird application
-// updates and installations across Windows, macOS. It handles
+// updates and installations across Windows, macOS and Linux. It handles
 // the complete update lifecycle including artifact download, cryptographic verification,
 // installation execution, process management, and result reporting.
+//
+// On Linux the installer downloads and verifies the signed raw binary from pkgs,
+// verifies its version output, atomically replaces the installed binary, and
+// schedules a detached service restart after the RPC response can be flushed.
 //
 // # Architecture
 //
