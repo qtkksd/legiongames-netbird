@@ -4,10 +4,11 @@
 #
 # Usage: netbird_secret.sh <stg|prod> <output-file>
 #
-# OpenBao paths (in the default prod mount):
-#   stg  -> stg/netbird
-#   prod -> prod/netbird
+# OpenBao KV v2 paths use separate mounts:
+#   stg  -> mount stg, path netbird
+#   prod -> mount prod, path netbird
 # Override with:
+#   NETBIRD_OPENBAO_MOUNT_STG / NETBIRD_OPENBAO_MOUNT_PROD
 #   NETBIRD_OPENBAO_PATH_STG / NETBIRD_OPENBAO_PATH_PROD
 #   NETBIRD_OPENBAO_FIELD (default: discover from secret key names)
 set -euo pipefail
@@ -17,10 +18,12 @@ out="${2:?usage: $0 <stg|prod> <output-file>}"
 
 case "$channel" in
   stg)
-    path="${NETBIRD_OPENBAO_PATH_STG:-stg/netbird}"
+    mount="${NETBIRD_OPENBAO_MOUNT_STG:-stg}"
+    path="${NETBIRD_OPENBAO_PATH_STG:-netbird}"
     ;;
   prod)
-    path="${NETBIRD_OPENBAO_PATH_PROD:-prod/netbird}"
+    mount="${NETBIRD_OPENBAO_MOUNT_PROD:-prod}"
+    path="${NETBIRD_OPENBAO_PATH_PROD:-netbird}"
     ;;
   *)
     echo "ERROR: invalid channel '$channel' (expected stg or prod)" >&2
@@ -30,11 +33,11 @@ esac
 
 field="${NETBIRD_OPENBAO_FIELD:-}"
 if [ -z "$field" ]; then
-  keys=$(bao-get --keys "$path") || {
-    echo "ERROR: could not read OpenBao secret key names at '$path'" >&2
+  keys=$(OPENBAO_MOUNT_POINT="$mount" bao-get --keys "$path") || {
+    echo "ERROR: could not read OpenBao secret key names at '$mount/$path'" >&2
     exit 1
   }
-  for cand in artifact_private_key ARTIFACT_PRIVATE_KEY NETBIRD_ARTIFACT_SIGNING_KEY NB_ARTIFACT_PRIV_KEY \
+  for cand in ARTIFACT_PRIVATE_GIT_KEY artifact_private_key ARTIFACT_PRIVATE_KEY NETBIRD_ARTIFACT_SIGNING_KEY NB_ARTIFACT_PRIV_KEY \
               artifact-private-key private_key private_key_pem signing_key signing_key_pem signing-key \
               artifact_signing_key artifact-signing-key key value; do
     if printf '%s\n' "$keys" | grep -qx "$cand"; then
@@ -61,12 +64,12 @@ if [ -z "$field" ]; then
   fi
 fi
 
-value=$(bao-get "$path" "$field") || {
-  echo "ERROR: could not read OpenBao field '$field' at '$path'" >&2
+value=$(OPENBAO_MOUNT_POINT="$mount" bao-get "$path" "$field") || {
+  echo "ERROR: could not read OpenBao field '$field' at '$mount/$path'" >&2
   exit 1
 }
 if [ -z "$value" ]; then
-  echo "ERROR: OpenBao field '$field' at '$path' is empty" >&2
+  echo "ERROR: OpenBao field '$field' at '$mount/$path' is empty" >&2
   exit 1
 fi
 
