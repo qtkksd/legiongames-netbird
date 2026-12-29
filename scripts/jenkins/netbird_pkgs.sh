@@ -3,12 +3,14 @@
 #
 # Layout:
 #   Staging (never touches prod paths):
-#     /pkgs/netbird/stg/v<version>/{manifest.json,version,linux/<arch>/netbird.bin(.sig)}
+#     /pkgs/netbird/stg/v<version>/{manifest.json,version,
+#       linux/<arch>/{netbird.bin,netbird.deb,netbird.rpm}(.sig),
+#       windows/{x64,arm64}/{netbird.exe,netbird_installer_<version>_windows_<arch>.{exe,msi}(.sig)}}
 #     /pkgs/netbird/stg/artifact-signatures/tag/v<version>/*.sig
 #     /pkgs/netbird/stg/artifact-signatures/keys/*
 #     /pkgs/netbird/stg/latest -> v<version>
 #   Production:
-#     /pkgs/netbird/v<version>/{manifest.json,version,linux/<arch>/netbird.bin(.sig)}
+#     /pkgs/netbird/v<version>/{same layout as staging version dir}
 #     /pkgs/netbird/artifact-signatures/tag/v<version>/*.sig
 #     /pkgs/netbird/artifact-signatures/keys/*
 #     /pkgs/netbird/latest -> v<version>
@@ -23,11 +25,12 @@
 # latest symlink if any step fails. Production publish/promotion/rollback must
 # be called only after Jenkins input approval.
 #
-# Local Linux builds currently produce signed raw updater binaries for amd64
-# and arm64 only. Optional .deb/.rpm/.exe/.msi/.pkg artifacts are included in
-# the manifest when present in the version directory (for example if a Windows
-# installer was staged separately); the Windows UI build is not part of this
-# local Jenkins pipeline (see docs/jenkins.md).
+# Local Jenkins builds produce signed Linux artifacts (netbird.bin, .deb, .rpm
+# for amd64/arm64) and signed Windows installers (.exe and .msi for amd64/arm64;
+# the Windows direct-download netbird.exe is the signed NSIS installer, matching
+# the existing pkgs/install.sh layout). verify-artifacts enforces the complete
+# local Linux+Windows set in Jenkins; legacy/promoted directories with optional
+# macOS files are preserved and included in the manifest when present.
 set -euo pipefail
 
 BASE="${NETBIRD_PKGS_BASE:-/pkgs/netbird}"
@@ -210,15 +213,67 @@ prepare_linux_artifacts() {
     if [ "$arch" = "amd64" ]; then
       cp -f "$sig" "$sig_dir/netbird.bin.sig"
     fi
-    # Optional packages if a caller staged them alongside the binary.
+    # Packages built by the local pipeline (or staged manually). If present,
+    # their detached signatures are required as well.
     for ext in deb rpm; do
       if [ -s "$artifacts/linux/$arch/netbird.$ext" ]; then
+        [ -s "$artifacts/linux/$arch/netbird.$ext.sig" ] || die "missing artifact signature $artifacts/linux/$arch/netbird.$ext.sig"
         cp -f "$artifacts/linux/$arch/netbird.$ext" "$version_dir/linux/$arch/netbird.$ext"
-        if [ -s "$artifacts/linux/$arch/netbird.$ext.sig" ]; then
-          cp -f "$artifacts/linux/$arch/netbird.$ext.sig" "$version_dir/linux/$arch/netbird.$ext.sig"
-          cp -f "$artifacts/linux/$arch/netbird.$ext.sig" "$sig_dir/netbird_${version}_linux_${arch}.${ext}.sig"
-        fi
+        chmod 0644 "$version_dir/linux/$arch/netbird.$ext"
+        cp -f "$artifacts/linux/$arch/netbird.$ext.sig" "$version_dir/linux/$arch/netbird.$ext.sig"
+        cp -f "$artifacts/linux/$arch/netbird.$ext.sig" "$sig_dir/netbird_${version}_linux_${arch}.${ext}.sig"
       fi
+    done
+  done
+}
+
+# Copy signed Windows installers from build artifacts into the version dir,
+# preserve the pkgs direct-download netbird.exe alias (NSIS installer) and add
+# signature aliases under artifact-signatures/tag/v<version>/.
+prepare_windows_artifacts() {
+  local artifacts="$1" version_dir="$2" version="$3" sig_dir="$4"
+  [ -d "$artifacts/windows" ] || return 0
+  local pair wdir arch ext base src sig
+  for pair in "x64 amd64" "arm64 arm64"; do
+    wdir="${pair%% *}"
+    arch="${pair#* }"
+    mkdir -p "$version_dir/windows/$wdir" "$sig_dir"
+    for ext in exe msi; do
+      base="netbird_installer_${version}_windows_${arch}.${ext}"
+      src="$artifacts/windows/$wdir/$base"
+      sig="$src.sig"
+      [ -s "$src" ] || die "missing windows build artifact $src"
+      [ -s "$sig" ] || die "missing windows artifact signature $sig"
+      cp -f "$src" "$version_dir/windows/$wdir/$base"
+      chmod 0644 "$version_dir/windows/$wdir/$base"
+      cp -f "$sig" "$version_dir/windows/$wdir/$base.sig"
+      cp -f "$sig" "$sig_dir/$base.sig"
+    done
+    # Existing pkgs layout: windows/<arch>/netbird.exe is the NSIS installer
+    # (same bytes as the versioned installer .exe) for direct install/update.
+    cp -f "$artifacts/windows/$wdir/netbird_installer_${version}_windows_${arch}.exe" \
+      "$version_dir/windows/$wdir/netbird.exe"
+    chmod 0644 "$version_dir/windows/$wdir/netbird.exe"
+  done
+}
+
+# Require the complete local Linux+Windows artifact set before publishing.
+verify_build_artifacts() {
+  local artifacts="$1" version="$2"
+  local arch ext base pair wdir
+  for arch in amd64 arm64; do
+    for ext in bin deb rpm; do
+      [ -s "$artifacts/linux/$arch/netbird.$ext" ] || die "missing build artifact $artifacts/linux/$arch/netbird.$ext"
+      [ -s "$artifacts/linux/$arch/netbird.$ext.sig" ] || die "missing artifact signature $artifacts/linux/$arch/netbird.$ext.sig"
+    done
+  done
+  for pair in "x64 amd64" "arm64 arm64"; do
+    wdir="${pair%% *}"
+    arch="${pair#* }"
+    for ext in exe msi; do
+      base="netbird_installer_${version}_windows_${arch}.${ext}"
+      [ -s "$artifacts/windows/$wdir/$base" ] || die "missing build artifact $artifacts/windows/$wdir/$base"
+      [ -s "$artifacts/windows/$wdir/$base.sig" ] || die "missing artifact signature $artifacts/windows/$wdir/$base.sig"
     done
   done
 }
@@ -288,6 +343,7 @@ cmd_stage_stg() {
   rm -rf "$tmp_ver" "$tmp_sig" "$tmp_keys"
   mkdir -p "$tmp_ver" "$tmp_sig" "$tmp_keys"
   prepare_linux_artifacts "$artifacts" "$tmp_ver" "$version" "$tmp_sig"
+  prepare_windows_artifacts "$artifacts" "$tmp_ver" "$version" "$tmp_sig"
   copy_signing_keys "$tmp_keys" "$signrepo"
   write_manifest_from_dir "$tmp_ver" "$version" "$tag" "$cshort" "$cfull" "$build" \
     "staging" "$min_supported" "${PUBLIC_BASE}/stg/latest" "$tmp_ver/manifest.json"
@@ -317,6 +373,19 @@ cmd_promote_prod() {
   [ -s "$src/linux/amd64/netbird.bin.sig" ] || die "missing staged linux/amd64/netbird.bin.sig"
   [ -s "$src/linux/arm64/netbird.bin" ] || die "missing staged linux/arm64/netbird.bin"
   [ -s "$src/linux/arm64/netbird.bin.sig" ] || die "missing staged linux/arm64/netbird.bin.sig"
+  local pair wdir arch ext base
+  if [ -d "$src/windows" ]; then
+    for pair in "x64 amd64" "arm64 arm64"; do
+      wdir="${pair%% *}"
+      arch="${pair#* }"
+      [ -s "$src/windows/$wdir/netbird.exe" ] || die "missing staged windows/$wdir/netbird.exe"
+      for ext in exe msi; do
+        base="netbird_installer_${version}_windows_${arch}.${ext}"
+        [ -s "$src/windows/$wdir/$base" ] || die "missing staged windows/$wdir/$base"
+        [ -s "$src/windows/$wdir/$base.sig" ] || die "missing staged windows/$wdir/$base.sig"
+      done
+    done
+  fi
   local cshort cfull build min_supported
   cshort=$(jq -r '.commit // ""' "$src/manifest.json")
   cfull=$(jq -r '.commit_full // ""' "$src/manifest.json")
@@ -372,6 +441,24 @@ cmd_promote_prod() {
       fi
     done
   done
+  # Rebuild Windows signature aliases and the direct-download installer alias.
+  if [ -d "$tmp_ver/windows" ]; then
+    for pair in "x64 amd64" "arm64 arm64"; do
+      wdir="${pair%% *}"
+      arch="${pair#* }"
+      for ext in exe msi; do
+        base="netbird_installer_${version}_windows_${arch}.${ext}"
+        if [ -s "$tmp_ver/windows/$wdir/$base.sig" ]; then
+          cp -f "$tmp_ver/windows/$wdir/$base.sig" "$tmp_sig/$base.sig"
+        fi
+      done
+      if [ -s "$tmp_ver/windows/$wdir/netbird_installer_${version}_windows_${arch}.exe" ] &&
+         [ ! -s "$tmp_ver/windows/$wdir/netbird.exe" ]; then
+        cp -f "$tmp_ver/windows/$wdir/netbird_installer_${version}_windows_${arch}.exe" \
+          "$tmp_ver/windows/$wdir/netbird.exe"
+      fi
+    done
+  fi
   copy_signing_keys "$tmp_keys" "$signrepo"
   write_manifest_from_dir "$tmp_ver" "$version" "$tag" "$cshort" "$cfull" "$build" \
     "prerelease" "$min_supported" "${PUBLIC_BASE}/latest" "$tmp_ver/manifest.json"
@@ -408,6 +495,7 @@ cmd_publish_prod() {
   rm -rf "$tmp_ver" "$tmp_sig" "$tmp_keys"
   mkdir -p "$tmp_ver" "$tmp_sig" "$tmp_keys"
   prepare_linux_artifacts "$artifacts" "$tmp_ver" "$version" "$tmp_sig"
+  prepare_windows_artifacts "$artifacts" "$tmp_ver" "$version" "$tmp_sig"
   copy_signing_keys "$tmp_keys" "$signrepo"
   write_manifest_from_dir "$tmp_ver" "$version" "$tag" "$cshort" "$cfull" "$build" \
     "prerelease" "$min_supported" "${PUBLIC_BASE}/latest" "$tmp_ver/manifest.json"
@@ -421,6 +509,15 @@ cmd_publish_prod() {
   atomic_commit
   log "Published NetBird production ${tag} (commit ${cshort}) to ${dest_ver}"
   log "Production latest -> ${tag}"
+}
+
+cmd_verify_artifacts() {
+  local artifacts="${1:?artifacts dir required}"
+  local version
+  version=$(normalize_version "${2:?version required}")
+  [ -d "$artifacts" ] || die "artifacts dir not found: $artifacts"
+  verify_build_artifacts "$artifacts" "$version"
+  log "Verified complete Linux+Windows artifact set for v${version} in ${artifacts}"
 }
 
 cmd_staged_info() {
@@ -466,14 +563,35 @@ validate_rollback_target() {
     [ "$actual_size" = "$size" ] || die "target asset size mismatch: $dest/$rel"
   done < <(jq -r '.assets | to_entries[] | [.key, .value.url, .value.sha256, (.value.size|tostring)] | @tsv' "$dest/manifest.json")
 
-  # Verify each Linux updater binary has a signature next to it and an alias
-  # under artifact-signatures/tag/v<version>/.
-  local arch
+  # Verify Linux updater binaries/packages and Windows installers have detached
+  # signatures next to them and aliases under artifact-signatures/tag/v<version>/.
+  local arch ext base pair wdir
   for arch in amd64 arm64; do
     if [ -f "$dest/linux/$arch/netbird.bin" ]; then
       [ -s "$dest/linux/$arch/netbird.bin.sig" ] || die "target signature missing: $dest/linux/$arch/netbird.bin.sig"
       [ -s "$BASE/artifact-signatures/tag/$tag/netbird-${arch}.bin.sig" ] || die "target signature alias missing for $arch in artifact-signatures/tag/$tag"
     fi
+    for ext in deb rpm; do
+      if [ -f "$dest/linux/$arch/netbird.$ext" ]; then
+        [ -s "$dest/linux/$arch/netbird.$ext.sig" ] || die "target signature missing: $dest/linux/$arch/netbird.$ext.sig"
+        [ -s "$BASE/artifact-signatures/tag/$tag/netbird_${version}_linux_${arch}.${ext}.sig" ] || die "target package signature alias missing for $arch/$ext in artifact-signatures/tag/$tag"
+      fi
+    done
+  done
+  for pair in "x64 amd64" "arm64 arm64"; do
+    wdir="${pair%% *}"
+    arch="${pair#* }"
+    if [ -f "$dest/windows/$wdir/netbird_installer_${version}_windows_${arch}.exe" ] &&
+       [ ! -s "$dest/windows/$wdir/netbird.exe" ]; then
+      die "target direct-download installer missing: $dest/windows/$wdir/netbird.exe"
+    fi
+    for ext in exe msi; do
+      base="netbird_installer_${version}_windows_${arch}.${ext}"
+      if [ -f "$dest/windows/$wdir/$base" ]; then
+        [ -s "$dest/windows/$wdir/$base.sig" ] || die "target signature missing: $dest/windows/$wdir/$base.sig"
+        [ -s "$BASE/artifact-signatures/tag/$tag/$base.sig" ] || die "target signature alias missing for $base in artifact-signatures/tag/$tag"
+      fi
+    done
   done
 
   local link="$BASE/latest" previous=""
@@ -510,6 +628,7 @@ usage() {
 Usage:
   $0 stage-stg <artifacts_dir> <version> <commit_short> <commit_full> [build] [min_supported] <signrepo_dir>
   $0 publish-prod <artifacts_dir> <version> <commit_short> <commit_full> [build] [min_supported] <signrepo_dir>
+  $0 verify-artifacts <artifacts_dir> <version>
   $0 staged-info <version>
   $0 promote-prod <version> [min_supported] <signrepo_dir>
   $0 validate-rollback <version>
@@ -526,6 +645,7 @@ main() {
   case "$cmd" in
     stage-stg) cmd_stage_stg "$@" ;;
     publish-prod) cmd_publish_prod "$@" ;;
+    verify-artifacts) cmd_verify_artifacts "$@" ;;
     staged-info) cmd_staged_info "$@" ;;
     promote-prod) cmd_promote_prod "$@" ;;
     validate-rollback) cmd_validate_rollback "$@" ;;

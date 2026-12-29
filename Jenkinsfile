@@ -1,4 +1,4 @@
-// NetBird local Jenkins build/test + channel-aware publish.
+// NetBird local Jenkins build/test/sign + channel-aware publish.
 //
 // Channels:
 //   - JOB_NAME containing "-stg"  -> stg: publishes under /pkgs/netbird/stg/...
@@ -9,17 +9,17 @@
 //     artifact-signatures/keys and /pkgs/netbird/latest.
 // Explicit CHANNEL parameter overrides the inference. Unknown names default to stg.
 //
-// Real local Linux pipeline: Go test in Docker golang:1.26-alpine, linux/amd64
-// and linux/arm64 client binaries built with the same ldflags/tags as GoReleaser,
-// signed with ./client/cmd/signer using OpenBao key material fetched by bao-get.
+// Local artifacts built by this pipeline (no GitHub Actions runners/artifacts):
+//   - Linux amd64/arm64: client netbird.bin, .deb and .rpm packages (Docker
+//     golang:1.26-alpine + nfpm), signed with client/cmd/signer.
+//   - Windows amd64/arm64: client netbird.exe, Wails3 UI netbird-ui.exe, NSIS
+//     installer .exe and MSI .msi built on VM400 `win-build` (labels
+//     windows/windows-msys2) with cached portable toolchains, then signed on
+//     the Jenkins controller with the same OpenBao key.
+//   - No macOS build stages or jobs; macOS remains on GitHub Actions.
 //
-// Gaps (not faked):
-//   - The Windows UI/installer pipeline (Wails/NSIS/MSI) is NOT built here; the
-//     local Docker pipeline produces Linux update binaries only. Windows
-//     artifacts can be added to a staging version directory by a separate job
-//     and will be preserved/included when promoting; otherwise prod manifests
-//     contain only linux_* assets.
-//   - No macOS build stages or jobs.
+// Publishing is channel-aware and mutations in netbird_pkgs.sh are atomic with
+// rollback on failure; production requires manual input approval.
 pipeline {
   agent none
   options { timestamps(); disableConcurrentBuilds() }
@@ -73,7 +73,7 @@ pipeline {
         sh '''#!/bin/bash
 set -euo pipefail
 HOSTWS=$(printf '%s' "$WORKSPACE" | sed 's#^/var/jenkins_home#/root/jenkins/home#')
-mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath
+mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath dist/.ci-cache/bin
 docker run --rm -u "$(id -u):$(id -g)" \
   -v "$HOSTWS:/src" -w /src \
   -v "$HOSTWS/dist/.ci-cache:/ci-cache" \
@@ -87,16 +87,57 @@ docker run --rm -u "$(id -u):$(id -g)" \
 '''
       }
     }
-    stage('Build and sign Linux artifacts (Docker)') {
+    stage('Build Linux packages (Docker)') {
       agent { label 'controller' }
       steps {
         sh '''#!/bin/bash
 set -euo pipefail
 HOSTWS=$(printf '%s' "$WORKSPACE" | sed 's#^/var/jenkins_home#/root/jenkins/home#')
-mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath
+rm -rf dist/jenkins/artifacts
+mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath dist/.ci-cache/bin
+docker run --rm -u "$(id -u):$(id -g)" \
+  -v "$HOSTWS:/src" -w /src \
+  -v "$HOSTWS/dist/.ci-cache:/ci-cache" \
+  -e HOME=/ci-cache/home \
+  -e GOCACHE=/ci-cache/go-build \
+  -e GOMODCACHE=/ci-cache/go-mod \
+  -e GOPATH=/ci-cache/gopath \
+  -e GOTOOLCHAIN=local \
+  -e CGO_ENABLED=0 \
+  -e NETBIRD_VERSION="$NETBIRD_VERSION" \
+  -e NETBIRD_COMMIT_FULL="$NETBIRD_COMMIT_FULL" \
+  -e NETBIRD_BUILD_DATE="$NETBIRD_BUILD_DATE" \
+  golang:1.26-alpine sh scripts/jenkins/netbird_in_container.sh build-linux
+'''
+      }
+    }
+    stage('Build Windows artifacts (VM400)') {
+      agent { label 'windows' }
+      steps {
+        script {
+          checkout([$class: 'GitSCM',
+            branches: [[name: env.NETBIRD_COMMIT_FULL]],
+            extensions: scm.extensions,
+            userRemoteConfigs: scm.userRemoteConfigs])
+        }
+        bat '''powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\jenkins\\netbird_windows_build.ps1 -Version "%NETBIRD_VERSION%" -Commit "%NETBIRD_COMMIT_FULL%" -BuildDate "%NETBIRD_BUILD_DATE%" -BuildNumber "%NETBIRD_BUILD%" -ArtifactsDir "dist\\jenkins\\artifacts" -ToolchainsDir "C:\\jenkins\\toolchains"
+'''
+        stash name: 'netbird-windows-artifacts', includes: 'dist/jenkins/artifacts/windows/**', allowEmpty: false
+      }
+    }
+    stage('Sign Linux and Windows artifacts (Docker)') {
+      agent { label 'controller' }
+      steps {
+        sh 'rm -rf dist/jenkins/artifacts/windows'
+        unstash 'netbird-windows-artifacts'
+        sh '''#!/bin/bash
+set -euo pipefail
+HOSTWS=$(printf '%s' "$WORKSPACE" | sed 's#^/var/jenkins_home#/root/jenkins/home#')
+mkdir -p dist/jenkins dist/.ci-cache/home dist/.ci-cache/go-build dist/.ci-cache/go-mod dist/.ci-cache/gopath dist/.ci-cache/bin
 keyfile="$WORKSPACE/dist/jenkins/.netbird-signing-key.pem"
 rm -f "$keyfile"
-trap 'rm -f "$keyfile"' EXIT
+cleanup() { rm -f "$keyfile"; }
+trap cleanup EXIT
 bash scripts/jenkins/netbird_secret.sh "$NETBIRD_CHANNEL" "$keyfile"
 docker run --rm -u "$(id -u):$(id -g)" \
   -v "$HOSTWS:/src" -w /src \
@@ -109,12 +150,11 @@ docker run --rm -u "$(id -u):$(id -g)" \
   -e GOTOOLCHAIN=local \
   -e CGO_ENABLED=0 \
   -e NETBIRD_VERSION="$NETBIRD_VERSION" \
-  -e NETBIRD_COMMIT_FULL="$NETBIRD_COMMIT_FULL" \
-  -e NETBIRD_BUILD_DATE="$NETBIRD_BUILD_DATE" \
   -e NETBIRD_SIGNING_KEY_FILE=/run/secrets/netbird-signing-key.pem \
-  golang:1.26-alpine sh scripts/jenkins/netbird_in_container.sh build-sign
+  golang:1.26-alpine sh scripts/jenkins/netbird_in_container.sh sign-all
 rm -f "$keyfile"
 trap - EXIT
+bash scripts/jenkins/netbird_pkgs.sh verify-artifacts dist/jenkins/artifacts "$NETBIRD_VERSION"
 '''
         archiveArtifacts artifacts: 'dist/jenkins/artifacts/**', fingerprint: true
       }
@@ -131,7 +171,7 @@ trap - EXIT
               error "Refusing to publish a derived development version (${env.NETBIRD_VERSION}) to production."
             }
             timeout(time: 72, unit: 'HOURS') {
-              input message: "Approve NetBird PRODUCTION publish ${env.NETBIRD_TAG} (commit ${env.NETBIRD_COMMIT_SHORT}, build ${env.NETBIRD_BUILD}) to /pkgs/netbird/${env.NETBIRD_TAG}, artifact-signatures/tag/${env.NETBIRD_TAG} and latest? This local pipeline publishes Linux amd64/arm64 signed artifacts only; no Windows/macOS artifacts.",
+              input message: "Approve NetBird PRODUCTION publish ${env.NETBIRD_TAG} (commit ${env.NETBIRD_COMMIT_SHORT}, build ${env.NETBIRD_BUILD}) to /pkgs/netbird/${env.NETBIRD_TAG}, artifact-signatures/tag/${env.NETBIRD_TAG} and latest? This local pipeline publishes signed Linux amd64/arm64 binaries + .deb/.rpm and Windows amd64/arm64 client/UI/NSIS/MSI installers; macOS remains on GitHub Actions.",
                     ok: 'Approve production publish'
             }
             sh '''#!/bin/bash
@@ -152,6 +192,14 @@ bash scripts/jenkins/netbird_pkgs.sh stage-stg \
           }
         }
       }
+    }
+  }
+  post {
+    success {
+      echo "NetBird build finished (channel=${env.NETBIRD_CHANNEL}, version=${env.NETBIRD_TAG})."
+    }
+    failure {
+      echo "NetBird build failed. Publish/promote mutations are atomic and rolled back on error; check the failing stage log, fix it and rebuild."
     }
   }
 }

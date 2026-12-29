@@ -1,8 +1,8 @@
 // Manual NetBird production rollback job.
 // Validates the target /pkgs/netbird/v<version> manifest, asset hashes and
-// Linux updater signatures, then requires manual Jenkins input approval before
-// atomically repointing /pkgs/netbird/latest. Does not delete newer releases.
-// No macOS stages.
+// Linux/Windows updater/installer signatures, then requires manual Jenkins
+// input approval before atomically repointing /pkgs/netbird/latest. Does not
+// delete newer releases. No macOS stages.
 pipeline {
   agent { label 'controller' }
   options { timestamps(); disableConcurrentBuilds() }

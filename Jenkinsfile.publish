@@ -3,9 +3,12 @@
 // production layout (/pkgs/netbird/v<version>, artifact-signatures/tag/v<version>,
 // artifact-signatures/keys, latest symlink). Staging paths are left untouched.
 // Requires manual Jenkins input approval before mutating production.
-// No macOS stages; Linux artifacts are required. Any Windows/macOS files
-// already present in the target version or staged version directory are kept
-// and included in the manifest if they match the known layout.
+// No macOS stages; Linux artifacts are required. Windows installers and
+// signatures staged by the local Jenkins pipeline (windows/x64 and
+// windows/arm64) are validated with Linux packages, promoted, and their
+// signature aliases are rebuilt under artifact-signatures/tag/v<version>/.
+// Any macOS files already present in the target/staged version directory are
+// kept and included in the manifest if they match the known layout.
 pipeline {
   agent { label 'controller' }
   options { timestamps(); disableConcurrentBuilds() }
@@ -46,7 +49,7 @@ pipeline {
           def overrideMin = (params.MIN_SUPPORTED ?: '').trim()
           if (overrideMin) { env.PROMOTE_MIN_SUPPORTED = overrideMin }
           timeout(time: 72, unit: 'HOURS') {
-            input message: "Approve NetBird PRODUCTION promotion of staged ${env.PROMOTE_TAG} (commit ${env.PROMOTE_COMMIT_SHORT}, build ${env.PROMOTE_BUILD}) from /pkgs/netbird/stg/${env.PROMOTE_TAG} to /pkgs/netbird/${env.PROMOTE_TAG} + artifact-signatures/tag/${env.PROMOTE_TAG} + latest? min_supported=${env.PROMOTE_MIN_SUPPORTED}",
+            input message: "Approve NetBird PRODUCTION promotion of staged ${env.PROMOTE_TAG} (commit ${env.PROMOTE_COMMIT_SHORT}, build ${env.PROMOTE_BUILD}) from /pkgs/netbird/stg/${env.PROMOTE_TAG} to /pkgs/netbird/${env.PROMOTE_TAG} + artifact-signatures/tag/${env.PROMOTE_TAG} + latest? Signed Linux binaries/packages and Windows installers are promoted; min_supported=${env.PROMOTE_MIN_SUPPORTED}",
                   ok: 'Approve production promotion'
           }
         }
