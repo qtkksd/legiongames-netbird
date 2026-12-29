@@ -1,0 +1,65 @@
+// Manual NetBird production promotion job.
+// Promotes a signed release from /pkgs/netbird/stg/v<version> into the
+// production layout (/pkgs/netbird/v<version>, artifact-signatures/tag/v<version>,
+// artifact-signatures/keys, latest symlink). Staging paths are left untouched.
+// Requires manual Jenkins input approval before mutating production.
+// No macOS stages; Linux artifacts are required. Any Windows/macOS files
+// already present in the target version or staged version directory are kept
+// and included in the manifest if they match the known layout.
+pipeline {
+  agent { label 'controller' }
+  options { timestamps(); disableConcurrentBuilds() }
+  parameters {
+    string(name: 'VERSION', defaultValue: '',
+      description: 'Staged release version to promote (e.g. 0.79.0-awg.18 or v0.79.0-awg.18).')
+    string(name: 'MIN_SUPPORTED', defaultValue: '',
+      description: 'Optional min_supported override; empty = use staged manifest value.')
+  }
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+    stage('Validate staged release') {
+      steps {
+        script {
+          def want = (params.VERSION ?: '').trim()
+          if (!want) { error 'VERSION parameter is required.' }
+          def out = withEnv(["STAGED_WANT=${want}"]) {
+            sh(script: 'bash scripts/jenkins/netbird_pkgs.sh staged-info "$STAGED_WANT"', returnStdout: true)
+          }
+          out = out.trim()
+          def parts = out.split(/\|/)
+          if (parts.length < 6) { error "Unexpected staged-info output: ${out}" }
+          env.PROMOTE_VERSION = parts[0]
+          env.PROMOTE_TAG = parts[1]
+          env.PROMOTE_COMMIT_SHORT = parts[2]
+          env.PROMOTE_COMMIT_FULL = parts[3]
+          env.PROMOTE_BUILD = parts[4]
+          env.PROMOTE_MIN_SUPPORTED = parts[5]
+          echo "Staged NetBird release: version=${env.PROMOTE_VERSION} tag=${env.PROMOTE_TAG} commit=${env.PROMOTE_COMMIT_SHORT} build=${env.PROMOTE_BUILD} min_supported=${env.PROMOTE_MIN_SUPPORTED}"
+        }
+      }
+    }
+    stage('Approve production promotion') {
+      steps {
+        script {
+          def overrideMin = (params.MIN_SUPPORTED ?: '').trim()
+          if (overrideMin) { env.PROMOTE_MIN_SUPPORTED = overrideMin }
+          timeout(time: 72, unit: 'HOURS') {
+            input message: "Approve NetBird PRODUCTION promotion of staged ${env.PROMOTE_TAG} (commit ${env.PROMOTE_COMMIT_SHORT}, build ${env.PROMOTE_BUILD}) from /pkgs/netbird/stg/${env.PROMOTE_TAG} to /pkgs/netbird/${env.PROMOTE_TAG} + artifact-signatures/tag/${env.PROMOTE_TAG} + latest? min_supported=${env.PROMOTE_MIN_SUPPORTED}",
+                  ok: 'Approve production promotion'
+          }
+        }
+      }
+    }
+    stage('Promote to production') {
+      steps {
+        sh '''#!/bin/bash
+set -euo pipefail
+bash scripts/jenkins/netbird_pkgs.sh promote-prod \
+  "$PROMOTE_VERSION" "$PROMOTE_MIN_SUPPORTED" "$WORKSPACE/signrepo"
+'''
+      }
+    }
+  }
+}

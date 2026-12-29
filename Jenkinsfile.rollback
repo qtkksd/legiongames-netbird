@@ -1,0 +1,50 @@
+// Manual NetBird production rollback job.
+// Validates the target /pkgs/netbird/v<version> manifest, asset hashes and
+// Linux updater signatures, then requires manual Jenkins input approval before
+// atomically repointing /pkgs/netbird/latest. Does not delete newer releases.
+// No macOS stages.
+pipeline {
+  agent { label 'controller' }
+  options { timestamps(); disableConcurrentBuilds() }
+  parameters {
+    string(name: 'VERSION', defaultValue: '',
+      description: 'Existing production version to roll back to (e.g. 0.79.0-awg.17 or v0.79.0-awg.17).')
+  }
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+    stage('Validate rollback target') {
+      steps {
+        script {
+          def want = (params.VERSION ?: '').trim()
+          if (!want) { error 'VERSION parameter is required.' }
+          def out = withEnv(["ROLLBACK_WANT=${want}"]) {
+            sh(script: 'bash scripts/jenkins/netbird_pkgs.sh validate-rollback "$ROLLBACK_WANT"', returnStdout: true)
+          }
+          out = out.trim()
+          echo out
+          def m = (out =~ /rollback target:\s*(\S+)/)
+          if (!m.find()) { error "Could not resolve rollback target from: ${out}" }
+          env.ROLLBACK_TARGET = m.group(1)
+        }
+      }
+    }
+    stage('Approve production rollback') {
+      steps {
+        timeout(time: 72, unit: 'HOURS') {
+          input message: "Approve NetBird PRODUCTION rollback: repoint /pkgs/netbird/latest to ${env.ROLLBACK_TARGET}?",
+                ok: 'Approve production rollback'
+        }
+      }
+    }
+    stage('Roll back latest') {
+      steps {
+        sh '''#!/bin/bash
+set -euo pipefail
+bash scripts/jenkins/netbird_pkgs.sh rollback "$ROLLBACK_TARGET"
+'''
+      }
+    }
+  }
+}
