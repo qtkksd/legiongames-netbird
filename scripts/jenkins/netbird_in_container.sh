@@ -53,7 +53,7 @@ cmd_test() {
     exit 1
   fi
   # shellcheck disable=SC2086
-  CGO_ENABLED=0 go test -tags devcert -timeout 10m -p 1 $pkgs
+  CGO_ENABLED=1 go test -tags devcert -timeout 10m -p 1 $pkgs
 }
 
 cmd_build_linux() {

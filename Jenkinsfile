@@ -82,8 +82,7 @@ docker run --rm -u "$(id -u):$(id -g)" \
   -e GOMODCACHE=/ci-cache/go-mod \
   -e GOPATH=/ci-cache/gopath \
   -e GOTOOLCHAIN=local \
-  -e CGO_ENABLED=0 \
-  golang:1.26-alpine sh scripts/jenkins/netbird_in_container.sh test
+  golang:1.26 sh scripts/jenkins/netbird_in_container.sh test
 '''
       }
     }
