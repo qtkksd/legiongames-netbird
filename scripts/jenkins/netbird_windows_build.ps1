@@ -411,7 +411,7 @@ foreach ($arch in @("amd64", "arm64")) {
     Push-Location $RepoRoot
     try {
         & $wixExe build -arch $wixArch -ext $utilDll.FullName -o $outMsi "client\netbird.wxs" `
-            "-dProcessorArchitecture=$wixArch" "-dArchSuffix=$arch"
+            -d "ProcessorArchitecture=$wixArch" -d "ArchSuffix=$arch"
         if ($LASTEXITCODE -ne 0) { throw "wix build failed for $arch" }
     } finally { Pop-Location }
     if (-not (Test-Path $outMsi)) { throw "MSI not produced for $arch" }
