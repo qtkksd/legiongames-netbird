@@ -12,10 +12,10 @@ index 3e06081..2481a14 100644
  }
  
 diff --git a/tool/src/main/java/io/netbird/client/tool/Preferences.java b/tool/src/main/java/io/netbird/client/tool/Preferences.java
-index ddf57ca..086e750 100644
+index 1ad4fd6..f0ef852 100644
 --- a/tool/src/main/java/io/netbird/client/tool/Preferences.java
 +++ b/tool/src/main/java/io/netbird/client/tool/Preferences.java
-@@ -39,6 +39,6 @@ public class Preferences {
+@@ -55,6 +55,6 @@ public class Preferences {
      }
  
      public static String defaultServer() {

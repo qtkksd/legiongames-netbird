@@ -65,7 +65,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: netbirdio/android-client
-          ref: bce174da0d84a8f75d36eb444bdf1bfa3500cee2
+          ref: 9179c7a7e1f785f12317b750e092b33d6f41b9e6
           path: android-client
 
       - name: Apply LegionGames Android patch
