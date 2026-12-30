@@ -1,0 +1,181 @@
+name: Android client
+
+# Builds the LegionGames NetBird Android debug APK from the pinned upstream
+# netbirdio/android-client release-compatible commit and this fork's netbird
+# submodule. Kept separate from build.yml so the existing Windows/Linux/macOS
+# release workflows are untouched.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name, e.g. 0.79.0-awg.17'
+        required: true
+        default: '0.79.0-awg.17'
+      netbird_ref:
+        description: 'NetBird fork ref (tag/branch/sha) to build the Go library from'
+        required: true
+        default: 'v0.79.0-awg.17'
+  push:
+    branches:
+      - amneziawg
+    paths:
+      - '.github/workflows/android.yml'
+      - 'scripts/android/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    name: Android / Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NetBird fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and ref
+        id: vars
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          ref="${{ inputs.netbird_ref }}"
+          if [ -z "$version" ]; then
+            tag=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-awg\.[0-9]+$' | head -1 || true)
+            if [ -z "$tag" ]; then
+              tag=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            fi
+            version="${tag#v}"
+          fi
+          if [ -z "$ref" ]; then
+            ref="v${version}"
+          fi
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Android client
+        uses: actions/checkout@v4
+        with:
+          repository: netbirdio/android-client
+          ref: bce174da0d84a8f75d36eb444bdf1bfa3500cee2
+          path: android-client
+
+      - name: Apply LegionGames Android patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android-client
+          git apply --verbose "$GITHUB_WORKSPACE/scripts/android/legiongames-android.patch"
+
+      - name: Pin netbird submodule to fork ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android-client
+          git submodule set-url netbird "https://github.com/${{ github.repository }}.git"
+          git submodule update --init netbird
+          cd netbird
+          git fetch origin "${{ steps.vars.outputs.ref }}"
+          git checkout --detach FETCH_HEAD
+          git log --oneline -1
+
+      - name: Fetch tags and history for netbird submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android-client/netbird
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --unshallow --tags || git fetch --tags
+          else
+            git fetch --tags || true
+          fi
+
+      - name: Read the daemon JDK version
+        id: jdk
+        shell: bash
+        run: echo "version=$(sed -n 's/^toolchainVersion=//p' android-client/gradle/gradle-daemon-jvm.properties)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ steps.jdk.outputs.version }}
+          distribution: "temurin"
+          cache: "gradle"
+          cache-dependency-path: |
+            android-client/**/*.gradle*
+            android-client/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "android-client/netbird/go.mod"
+          cache-dependency-path: "android-client/netbird/go.sum"
+
+      - name: Read the NDK version
+        id: ndk
+        shell: bash
+        run: echo "version=$(sed -n 's/^readonly NDK_VERSION=//p' android-client/build-android-lib.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android NDK
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk/${{ steps.ndk.outputs.version }}
+          key: ndk-${{ steps.ndk.outputs.version }}
+
+      - name: Setup NDK
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --install "ndk;${{ steps.ndk.outputs.version }}"
+
+      - name: Resolve the gomobile revision
+        id: gomobile-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cd android-client/netbird && go list -m -f '{{.Version}}' golang.org/x/mobile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache gomobile and gobind
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/gomobile
+            ~/go/bin/gobind
+          key: gomobile-gobind-${{ steps.gomobile-version.outputs.version }}
+
+      - name: Build NetBird Go library
+        shell: bash
+        working-directory: android-client
+        run: bash -x build-android-lib.sh "${{ steps.vars.outputs.version }}"
+
+      - name: Build debug APK
+        shell: bash
+        working-directory: android-client
+        run: ./gradlew --no-daemon assembleDebug -PversionCode=9999 -PversionName="${{ steps.vars.outputs.version }}"
+
+      - name: Collect APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="android-client/app/build/outputs/apk/debug/app-debug.apk"
+          dst="netbird-android-${{ steps.vars.outputs.version }}-debug.apk"
+          cp "$src" "$dst"
+          ls -lh "$dst"
+          sha256sum "$dst"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netbird-android-${{ steps.vars.outputs.version }}-debug
+          path: netbird-android-${{ steps.vars.outputs.version }}-debug.apk
+          retention-days: 14

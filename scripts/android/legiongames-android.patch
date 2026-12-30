@@ -1,0 +1,25 @@
+diff --git a/app/src/main/java/io/netbird/client/PlatformUtils.java b/app/src/main/java/io/netbird/client/PlatformUtils.java
+index 3e06081..2481a14 100644
+--- a/app/src/main/java/io/netbird/client/PlatformUtils.java
++++ b/app/src/main/java/io/netbird/client/PlatformUtils.java
+@@ -25,7 +25,7 @@ public final class PlatformUtils {
+     }
+ 
+     public static boolean requiresDeviceCodeFlow(Context context) {
+-        return isAndroidTV(context) || isChromeOS(context);
++        return true;
+     }
+ }
+ 
+diff --git a/tool/src/main/java/io/netbird/client/tool/Preferences.java b/tool/src/main/java/io/netbird/client/tool/Preferences.java
+index ddf57ca..086e750 100644
+--- a/tool/src/main/java/io/netbird/client/tool/Preferences.java
++++ b/tool/src/main/java/io/netbird/client/tool/Preferences.java
+@@ -39,6 +39,6 @@ public class Preferences {
+     }
+ 
+     public static String defaultServer() {
+-        return "https://api.netbird.io";
++        return "https://netbird.legiongames.ru:443";
+     }
+ }

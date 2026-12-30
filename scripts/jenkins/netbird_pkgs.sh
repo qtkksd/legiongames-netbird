@@ -309,6 +309,7 @@ write_manifest_from_dir() {
   _add_asset macos_amd64_tar "macos/amd64/netbird.tar.gz"
   _add_asset macos_arm64_tar "macos/arm64/netbird.tar.gz"
   _add_asset macos_arm64_pkg "macos/arm64/netbird_${version}_darwin_arm64.pkg"
+  _add_asset android_apk "android/netbird.apk"
   ts=$(now_iso)
   jq -n --arg version "$version" --arg tag "$tag" --arg commit "$cshort" \
     --arg commit_full "$cfull" --argjson build "$build" --arg channel "$channel" \
